@@ -333,7 +333,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
       l.forEach(function (t) { var over = t.date && t.date < TODAY && t.status !== 'done'; var gk = t.rk ? t.rk + '|' + t.status : '', mn = gk ? (moreN[gk] || 0) : 0, isDone = t.status === 'done', grp = t.rk && isDone, ex = '';
         if (mn) ex = t.status === 'todo' ? ' · 이후 ' + mn + '건 예정' : isDone ? '' : ' · ×' + (mn + 1) + '건';
         var due = grp ? '✔ ' + (mn + 1) + '건 완료 · 최근 ' + (t.date ? t.date.slice(5).replace('-', '/') : '') : (t.date ? t.date.slice(5).replace('-', '/') + (over ? ' 지연' : '') : '기한 없음') + ex;
-        h += '<div class="kc ' + t.cat + (over ? ' dueover' : '') + '"' + (grp ? '' : ' draggable="true"') + ' data-id="' + t.id + '"><div class="kt">' + esc(t.title) + chips(t) + '</div><div class="km"><span class="pri ' + t.pri + '"></span><span class="due">' + due + '</span>' + (grp ? '' : '<button class="x" data-act="del" data-id="' + t.id + '">✕</button>') + '</div></div>'; });
+        h += '<div class="kc ' + t.cat + (over ? ' dueover' : '') + '" draggable="true" data-id="' + t.id + '"><div class="kt">' + esc(t.title) + chips(t) + '</div><div class="km"><span class="pri ' + t.pri + '"></span><span class="due">' + due + '</span>' + (grp ? '' : '<button class="x" data-act="del" data-id="' + t.id + '">✕</button>') + '</div></div>'; });
       h += '</div>';
     });
     return h + '</div><div class="prog-txt" style="margin-top:8px">카드를 드래그해서 다른 열로 옮기면 상태가 바뀝니다. 기한이 지난 미완료 카드는 빨간색으로 표시됩니다.</div>';
