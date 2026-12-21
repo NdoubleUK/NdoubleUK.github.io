@@ -423,6 +423,14 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
       var nx = nextDates(r, 3);
       return '<div class="rrow"><div class="rt"><b>' + esc(r.title) + '</b> <span class="badge ' + r.cat + '">' + (r.cat === 'work' ? '업무' : '개인') + '</span>' + chips(r) + '<div class="rd">' + esc(describe(r)) + (nx.length ? ' · 다음: ' + nx.join(', ') : ' · 예정된 날짜 없음') + '</div></div><button class="x" data-act="rdel" data-id="' + r.id + '" title="규칙 삭제">✕</button></div>';
     }).join('') : '<div class="empty">등록된 반복 규칙이 없습니다.</div>') + '</div>';
+    var aliveR = {}; liveRules().forEach(function (r) { aliveR[r.id] = 1; });
+    var dr = S.rules.filter(function (r) { return r.d; }).sort(function (a, b) { return (b.u || 0) - (a.u || 0); }).slice(0, 20);
+    var dt = S.tasks.filter(function (t) { return t.d && (t.u || 0) > 1 && (!t.rk || aliveR[t.rk]); }).sort(function (a, b) { return (b.u || 0) - (a.u || 0); }).slice(0, 30);
+    function dstr(u) { var d = new Date(u || 0); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+    h += '<div class="panel" style="margin-top:14px"><h4>🗑 휴지통 (삭제한 항목 복원)</h4>' +
+      (dr.length || dt.length ? dr.map(function (r) { return '<div class="rrow"><div class="rt"><b>🔁 ' + esc(r.title) + '</b> <span class="prog-txt">반복 규칙 · 삭제 ' + dstr(r.u) + '</span></div><button class="chip" data-act="rrestore" data-id="' + r.id + '">복원</button></div>'; }).join('') +
+        dt.map(function (t) { return '<div class="rrow"><div class="rt"><b>' + esc(t.title) + '</b> <span class="prog-txt">' + (t.date ? t.date.slice(5).replace('-', '/') + ' 항목' : '날짜 없음') + ' · 삭제 ' + dstr(t.u) + '</span></div><button class="chip" data-act="trestore" data-id="' + t.id + '">복원</button></div>'; }).join('')
+        : '<div class="empty">삭제한 항목이 없습니다.</div>') + '</div>';
     return h;
   }
   function updateRuleFields() {
@@ -777,6 +785,12 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
       document.getElementById('r-from').value = ymd(a1); document.getElementById('r-to').value = ymd(b1);
     }
     else if (act === 'radd') addRule();
+    else if (act === 'trestore') { var tt = findAny(id); if (tt) { delete tt.d; tt.u = Date.now(); changed(); render(); } }
+    else if (act === 'rrestore') {
+      S.rules.forEach(function (r) { if (r.id === id) { delete r.d; r.u = Date.now(); } });
+      S.tasks.forEach(function (x) { if (x.rk === id && x.d && x.date >= TODAY && x.status === 'todo') { delete x.d; x.u = Date.now(); } });
+      generate(); changed(); render();
+    }
     else if (act === 'rdel') { if (confirm('이 반복 규칙을 삭제할까요? 오늘 이후의 미완료 반복 항목도 함께 삭제됩니다.')) deleteRule(id); }
   });
   app.addEventListener('change', function (e) {
