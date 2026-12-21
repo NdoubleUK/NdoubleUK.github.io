@@ -403,7 +403,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
       '<label class="rf" data-types="weekly,monthly,quarterly,trip"><span id="r-from-l">시작일 (선택)</span><input type="date" id="r-from"></label>' +
       '<label class="rf" data-types="weekly,monthly,quarterly,trip"><span id="r-to-l">종료일 (선택)</span><input type="date" id="r-to"></label>' +
       '<div class="rf" data-types="trip" style="flex:1 1 100%"><span class="prog-txt">빠른 선택:</span> <button class="chip" data-act="trip5">오늘부터 5일</button> <button class="chip" data-act="tripwk">이번 주 (월~금)</button> <button class="chip" data-act="tripnext">다음 주 (월~금)</button></div></div>' +
-      '<div class="addrow"><button data-act="radd">규칙 추가</button></div><div class="prog-txt" style="margin-top:6px">규칙을 등록하면 해당 날짜(오늘 기준 앞으로 약 6주)에 할 일이 자동으로 만들어집니다. '평일 매일'은 시작일과 종료일이 필요합니다.</div></div>';
+      '<div class="addrow"><button data-act="radd">규칙 추가</button></div><div class="prog-txt" style="margin-top:6px">규칙을 등록하면 해당 날짜(오늘 기준 앞으로 약 6주)에 할 일이 자동으로 만들어집니다. 평일 매일은 시작일과 종료일이 필요합니다.</div></div>';
     h += '<div class="panel"><h4>📋 등록된 반복 규칙</h4>' + (rs.length ? rs.map(function (r) {
       var nx = nextDates(r, 3);
       return '<div class="rrow"><div class="rt"><b>' + esc(r.title) + '</b> <span class="badge ' + r.cat + '">' + (r.cat === 'work' ? '업무' : '개인') + '</span>' + chips(r) + '<div class="rd">' + esc(describe(r)) + (nx.length ? ' · 다음: ' + nx.join(', ') : ' · 예정된 날짜 없음') + '</div></div><button class="x" data-act="rdel" data-id="' + r.id + '" title="규칙 삭제">✕</button></div>';
