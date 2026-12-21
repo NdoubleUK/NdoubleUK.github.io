@@ -401,7 +401,8 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
       '<label class="rf" data-types="monthly,quarterly">일자 (0 = 말일)<input type="number" id="r-dom" min="0" max="31" value="0"></label>' +
       '<label class="rf chk" data-types="monthly,quarterly"><input type="checkbox" id="r-adj" checked> 주말이면 직전 평일로</label>' +
       '<label class="rf" data-types="weekly,monthly,quarterly,trip"><span id="r-from-l">시작일 (선택)</span><input type="date" id="r-from"></label>' +
-      '<label class="rf" data-types="weekly,monthly,quarterly,trip"><span id="r-to-l">종료일 (선택)</span><input type="date" id="r-to"></label></div>' +
+      '<label class="rf" data-types="weekly,monthly,quarterly,trip"><span id="r-to-l">종료일 (선택)</span><input type="date" id="r-to"></label>' +
+      '<div class="rf" data-types="trip" style="flex:1 1 100%"><span class="prog-txt">빠른 선택:</span> <button class="chip" data-act="trip5">오늘부터 5일</button> <button class="chip" data-act="tripwk">이번 주 (월~금)</button> <button class="chip" data-act="tripnext">다음 주 (월~금)</button></div></div>' +
       '<div class="addrow"><button data-act="radd">규칙 추가</button></div><div class="prog-txt" style="margin-top:6px">규칙을 등록하면 해당 날짜(오늘 기준 앞으로 약 6주)에 할 일이 자동으로 만들어집니다. 출장은 시작일과 종료일이 필요합니다.</div></div>';
     h += '<div class="panel"><h4>📋 등록된 반복 규칙</h4>' + (rs.length ? rs.map(function (r) {
       var nx = nextDates(r, 3);
@@ -753,6 +754,12 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     else if (act === 'rp-html') copyHtml(mdToHtml(S.rpt.md), S.rpt.md);
     else if (act === 'rp-claude') copyText(claudeText(), 'Claude 요청문을 복사했습니다');
     else if (act === 'preset') applyPreset(el.getAttribute('data-p'));
+    else if (act === 'trip5' || act === 'tripwk' || act === 'tripnext') {
+      var base = new Date(), a1, b1;
+      if (act === 'trip5') { a1 = base; b1 = addDays(base, 4); }
+      else { a1 = monday(base); if (act === 'tripnext') a1 = addDays(a1, 7); b1 = addDays(a1, 4); }
+      document.getElementById('r-from').value = ymd(a1); document.getElementById('r-to').value = ymd(b1);
+    }
     else if (act === 'radd') addRule();
     else if (act === 'rdel') { if (confirm('이 반복 규칙을 삭제할까요? 오늘 이후의 미완료 반복 항목도 함께 삭제됩니다.')) deleteRule(id); }
   });
@@ -764,6 +771,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     else if (id === 'rp-work') { S.rpt.work = e.target.checked; genReport(); render(); }
     else if (id === 'rp-excl') { S.rpt.excl = e.target.checked; genReport(); render(); }
   });
+  app.addEventListener('click', function (e) { var d = e.target; if (d && d.tagName === 'INPUT' && d.type === 'date' && d.showPicker) { try { d.showPicker(); } catch (x) {} } });
   app.addEventListener('keydown', function (e) {
     var t = e.target;
     if (e.key === 'Enter' && t && t.id === 'rp-md' && !e.isComposing && !e.shiftKey && t.selectionStart === t.selectionEnd) {
