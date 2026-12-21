@@ -322,12 +322,18 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     return h;
   }
   function renderBoard() {
-    var all = live().filter(visible), h = '<div class="panel" style="margin-bottom:12px"><h4>➕ 카드 추가</h4><div class="addrow"><input type="text" class="ai" id="b-title" placeholder="작업 이름  예) 보고서 작성 #보고 @프로젝트A"><select id="b-cat"><option value="work">업무</option><option value="personal">개인</option></select><select id="b-pri"><option value="H">높음</option><option value="M" selected>보통</option><option value="L">낮음</option></select>' + projSelect('id="b-proj"') + '<input type="date" id="b-date"><button data-act="badd">추가</button></div></div>';
+    var all = live().filter(visible), moreN = {}, firstR = {}, h = '<div class="panel" style="margin-bottom:12px"><h4>➕ 카드 추가</h4><div class="addrow"><input type="text" class="ai" id="b-title" placeholder="작업 이름  예) 보고서 작성 #보고 @프로젝트A"><select id="b-cat"><option value="work">업무</option><option value="personal">개인</option></select><select id="b-pri"><option value="H">높음</option><option value="M" selected>보통</option><option value="L">낮음</option></select>' + projSelect('id="b-proj"') + '<input type="date" id="b-date"><button data-act="badd">추가</button></div></div>';
+    /* 반복 항목은 규칙별로 가장 가까운 미완료(예정) 1건만 카드로 표시 */
+    all.filter(function (t) { return t.rk; }).sort(function (a, b) { var c = (a.date || '').localeCompare(b.date || ''); return a.status === 'done' ? -c : c; }).forEach(function (t) { var k = t.rk + '|' + t.status; if (!firstR[k]) firstR[k] = t.id; else moreN[k] = (moreN[k] || 0) + 1; });
+    all = all.filter(function (t) { return !(t.rk && firstR[t.rk + '|' + t.status] !== t.id); });
     h += '<div class="stat-row">' + STAT.map(function (s) { return '<div class="stat"><b>' + all.filter(function (t) { return t.status === s[0]; }).length + '</b><span>' + s[1] + '</span></div>'; }).join('') + '</div><div class="board">';
     STAT.forEach(function (s) {
       var l = all.filter(function (t) { return t.status === s[0]; }).sort(function (a, b) { return (a.date || '9999').localeCompare(b.date || '9999'); });
       h += '<div class="bcol" data-status="' + s[0] + '"><div class="bh">' + s[1] + '<span>' + l.length + '</span></div>';
-      l.forEach(function (t) { var over = t.date && t.date < TODAY && t.status !== 'done'; h += '<div class="kc ' + t.cat + (over ? ' dueover' : '') + '" draggable="true" data-id="' + t.id + '"><div class="kt">' + esc(t.title) + chips(t) + '</div><div class="km"><span class="pri ' + t.pri + '"></span><span class="due">' + (t.date ? t.date.slice(5).replace('-', '/') + (over ? ' 지연' : '') : '기한 없음') + '</span><button class="x" data-act="del" data-id="' + t.id + '">✕</button></div></div>'; });
+      l.forEach(function (t) { var over = t.date && t.date < TODAY && t.status !== 'done'; var gk = t.rk ? t.rk + '|' + t.status : '', mn = gk ? (moreN[gk] || 0) : 0, isDone = t.status === 'done', grp = t.rk && isDone, ex = '';
+        if (mn) ex = t.status === 'todo' ? ' · 이후 ' + mn + '건 예정' : isDone ? '' : ' · ×' + (mn + 1) + '건';
+        var due = grp ? '✔ ' + (mn + 1) + '건 완료 · 최근 ' + (t.date ? t.date.slice(5).replace('-', '/') : '') : (t.date ? t.date.slice(5).replace('-', '/') + (over ? ' 지연' : '') : '기한 없음') + ex;
+        h += '<div class="kc ' + t.cat + (over ? ' dueover' : '') + '"' + (grp ? '' : ' draggable="true"') + ' data-id="' + t.id + '"><div class="kt">' + esc(t.title) + chips(t) + '</div><div class="km"><span class="pri ' + t.pri + '"></span><span class="due">' + due + '</span>' + (grp ? '' : '<button class="x" data-act="del" data-id="' + t.id + '">✕</button>') + '</div></div>'; });
       h += '</div>';
     });
     return h + '</div><div class="prog-txt" style="margin-top:8px">카드를 드래그해서 다른 열로 옮기면 상태가 바뀝니다. 기한이 지난 미완료 카드는 빨간색으로 표시됩니다.</div>';
