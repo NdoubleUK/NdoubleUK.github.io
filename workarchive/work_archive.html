@@ -165,6 +165,12 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#111827; border:1px solid #6366f1; color:#e5e7eb; padding:8px 16px; border-radius:10px; font-size:13px; z-index:999; }
 .panel h4 .nav-btn { margin-left:10px; font-weight:400; }
 .stsel { display:none; }
+.stbar { display:grid; grid-template-columns:92px 1fr 92px; gap:8px; align-items:center; padding:4px 0; font-size:13px; }
+.stbar .prog { margin:0; }
+.stn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.stv { font-size:12px; color:var(--sub); text-align:right; white-space:nowrap; }
+.ratio { height:10px; border-radius:6px; background:var(--personal); overflow:hidden; margin-bottom:6px; }
+.ratio i { display:block; height:100%; background:var(--work); }
 .subn { margin-left:3px; font-size:11px; color:#a5b4fc; }
 .subrow { display:flex; align-items:center; gap:8px; padding:3px 0; font-size:13px; }
 .subrow span { flex:1; min-width:0; word-break:break-word; text-align:left; }
@@ -442,6 +448,30 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
       h += '</div>';
     });
     return h + '</div><div class="prog-txt" style="margin-top:8px">카드를 드래그해서 다른 열로 옮기면 상태가 바뀝니다. 기한이 지난 미완료 카드는 빨간색으로 표시됩니다.</div>';
+  }
+  function bar(name, done, total) {
+    var p = total ? Math.round(done / total * 100) : 0;
+    return '<div class="stbar"><span class="stn">' + esc(name) + '</span><div class="prog"><i style="width:' + p + '%"></i></div><span class="stv">' + done + '/' + total + ' · ' + p + '%</span></div>';
+  }
+  function renderStats() {
+    var now = parse(TODAY), mon = monday(now), y = now.getFullYear(), mo = now.getMonth();
+    var L = live().filter(function (t) { return t.date && (S.filter === 'all' || t.cat === S.filter); });
+    function range(a, b) { return L.filter(function (t) { return t.date >= a && t.date <= b && (t.date <= TODAY || t.status === 'done'); }); }
+    function done(l) { return l.filter(function (t) { return t.status === 'done'; }).length; }
+    var periods = [
+      ['이번 주', range(ymd(mon), ymd(addDays(mon, 6)))],
+      ['지난 주', range(ymd(addDays(mon, -7)), ymd(addDays(mon, -1)))],
+      ['이번 달', range(ymd(new Date(y, mo, 1)), ymd(new Date(y, mo + 1, 0)))],
+      ['지난 달', range(ymd(new Date(y, mo - 1, 1)), ymd(new Date(y, mo, 0)))]
+    ];
+    var month = periods[2][1], map = {};
+    month.forEach(function (t) { var k = t.proj || '프로젝트 없음'; if (!map[k]) map[k] = []; map[k].push(t); });
+    var names = Object.keys(map).sort(function (a, b) { return done(map[b]) - done(map[a]) || a.localeCompare(b); });
+    var w = month.filter(function (t) { return t.cat === 'work'; }).length, wp = month.length ? Math.round(w / month.length * 100) : 0;
+    var h = '<div class="grid2" style="margin-top:14px"><div class="panel"><h4>📊 완료율</h4>' + periods.map(function (x) { return bar(x[0], done(x[1]), x[1].length); }).join('') + '<div class="prog-txt" style="margin-top:8px">오늘까지의 할 일과 미리 완료한 항목만 셉니다.</div></div>';
+    h += '<div class="panel"><h4>📁 이번 달 프로젝트별 완료</h4>' + (names.length ? names.map(function (k) { return bar(k, done(map[k]), map[k].length); }).join('') : '<div class="empty">이번 달 항목이 없습니다.</div>') +
+      '<h4 style="margin-top:14px">⚖ 이번 달 업무 / 개인</h4>' + (month.length ? '<div class="ratio"><i style="width:' + wp + '%"></i></div><div class="prog-txt">업무 ' + w + '건 (' + wp + '%) · 개인 ' + (month.length - w) + '건 (' + (100 - wp) + '%)</div>' : '<div class="empty">이번 달 항목이 없습니다.</div>') + '</div></div>';
+    return h;
   }
   function renderProjects() {
     var L = live().filter(function (t) { return S.filter === 'all' || t.cat === S.filter; }), map = {}, names = [], tagc = {};
@@ -769,7 +799,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     document.getElementById('curlabel').textContent = label();
     var v = S.view;
     if (Q) { document.getElementById('navgrp').style.display = 'none'; app.innerHTML = renderSearch(); return; }
-    app.innerHTML = v === 'board' ? renderBoard() : v === 'day' ? renderDay() : v === 'week' ? renderWeek() : v === 'month' ? renderMonth() : v === 'projects' ? renderProjects() : v === 'report' ? renderReport() : renderRules();
+    app.innerHTML = v === 'board' ? renderBoard() : v === 'day' ? renderDay() : v === 'week' ? renderWeek() : v === 'month' ? renderMonth() : v === 'projects' ? renderProjects() + renderStats() : v === 'report' ? renderReport() : renderRules();
     if (v === 'rules') updateRuleFields();
   }
   function softRender() { var a = document.activeElement; if (a && app.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) sync.stale = true; else render(); }
