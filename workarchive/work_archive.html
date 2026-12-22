@@ -577,7 +577,10 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
       var tobe = all.filter(function (t) { return (t.date === k && (t.status === 'todo' || t.status === 'wait')) || (t.date === nk && t.status !== 'done'); });
       var hd = [];
       [['장비 / 위치', c.loc], ['작업 인원', c.people], ['작업 시간', c.time]].forEach(function (p) { if (p[1] && p[1].replace(/\s/g, '')) hd.push(p[0] + ' : ' + p[1].replace(/\s+$/, '')); });
-      S.rpt.head = hd.join('\n\n'); S.rpt.asis = textFor(groupTasks(asis), sfx); S.rpt.tobe = textFor(groupTasks(tobe), null); S.rpt.note = '';
+      S.rpt.head = hd.join('\n\n'); S.rpt.asis = textFor(groupTasks(asis), sfx); S.rpt.tobe = textFor(groupTasks(tobe), null);
+      S.rpt.note = S.rpt.memo === false ? '' : asis.concat(tobe).filter(function (t) { return /\S/.test(t.memo || ''); }).map(function (t) {
+        return safeT(t.title) + '\n' + t.memo.split('\n').filter(function (l) { return /\S/.test(l); }).map(function (l) { return '- ' + safeT(l.replace(/^\s*-*\s*/, '')); }).join('\n');
+      }).join('\n');
       composeDaily();
       return;
     } else {
@@ -683,6 +686,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
       '<input type="date" id="rp-date" value="' + R.date + '"><span class="prog-txt">' + (daily ? '해당 날짜의 업무' : '해당 날짜가 속한 주(월~일)의 업무') + '</span>' +
       '<label class="prog-txt" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="rp-work"' + (R.work ? ' checked' : '') + '>업무만</label>' +
       '<label class="prog-txt" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="rp-excl"' + (R.excl ? ' checked' : '') + '>#보고 태그 항목 제외</label>' +
+      (daily ? '<label class="prog-txt" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="rp-memo"' + (R.memo === false ? '' : ' checked') + '>메모를 비고에 넣기</label>' : '') +
       '<button data-act="rp-gen">초안 다시 만들기</button></div>' +
       '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:var(--sub)">보고 양식 설정 (이 설정은 비공개 저장소에만 저장됩니다)</summary><div class="rform">' +
       '<label style="flex:1 1 260px">일간 제목 템플릿 ({날짜})<input type="text" id="rc-titleD" value="' + esc(c.titleD || '') + '" placeholder="{날짜} 일일 업무 보고"></label>' +
@@ -877,6 +881,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     if (id === 'r-type') updateRuleFields();
     else if (id === 'rp-type') { S.rpt.type = e.target.value; genReport(); render(); }
     else if (id === 'rp-date') { if (e.target.value) { S.rpt.date = e.target.value; genReport(); render(); } }
+    else if (id === 'rp-memo') { S.rpt.memo = e.target.checked; genReport(); render(); }
     else if (id === 'rp-work') { S.rpt.work = e.target.checked; genReport(); render(); }
     else if (id === 'rp-excl') { S.rpt.excl = e.target.checked; genReport(); render(); }
   });
