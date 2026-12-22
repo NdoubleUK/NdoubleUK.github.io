@@ -165,6 +165,9 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#111827; border:1px solid #6366f1; color:#e5e7eb; padding:8px 16px; border-radius:10px; font-size:13px; z-index:999; }
 .panel h4 .nav-btn { margin-left:10px; font-weight:400; }
 .stsel { display:none; }
+.qbox { background:#111827; color:var(--text); border:1px solid #374151; border-radius:8px; padding:5px 10px; font-family:inherit; font-size:13px; width:230px; }
+.smemo { font-size:12.5px; color:var(--sub); white-space:pre-wrap; word-break:break-word; margin:2px 0 6px; }
+@media (max-width:640px) { .qbox { width:100%; font-size:16px; padding:8px 10px; } }
 .duebar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
 .due-b { background:#111827; color:var(--sub); border:1px solid #374151; border-radius:10px; padding:8px 14px; font-family:inherit; font-size:13.5px; cursor:pointer; }
 .due-b b { margin-left:4px; font-size:16px; color:var(--text); }
@@ -234,6 +237,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   <div id="filters" style="display:flex;gap:6px">
     <button class="chip" data-f="all">전체</button><button class="chip" data-f="work">업무</button><button class="chip" data-f="personal">개인</button>
   </div>
+  <input type="search" id="q" class="qbox" placeholder="🔍 검색 (제목·메모·태그·프로젝트)" autocomplete="off">
   <select class="fsel" id="f-proj" title="프로젝트 필터"></select>
   <select class="fsel" id="f-tag" title="태그 필터"></select>
   <span class="sync" id="syncst"><i></i><span id="synctxt">로컬 모드</span></span>
@@ -730,6 +734,18 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     document.getElementById('f-proj').innerHTML = '<option value="">전체 프로젝트</option>' + ps.map(function (p) { return '<option value="' + esc(p) + '"' + (p === S.fproj ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('');
     document.getElementById('f-tag').innerHTML = '<option value="">전체 태그</option>' + ts.map(function (g) { return '<option value="' + esc(g) + '"' + (g === S.ftag ? ' selected' : '') + '>#' + esc(g) + '</option>'; }).join('');
   }
+  var Q = '';
+  function renderSearch() {
+    var words = Q.toLowerCase().split(/\s+/).filter(Boolean);
+    var l = live().filter(function (t) {
+      if (t.rk && t.date > TODAY && !t.memo) return false;
+      var hay = [t.title, t.memo || '', t.proj || ''].concat((t.tags || []).map(function (g) { return '#' + g; })).join(' ').toLowerCase();
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    }).sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
+    var h = '<div class="panel"><h4>🔍 검색 결과 ' + l.length + '건' + (l.length > 100 ? ' (최근 100건 표시)' : '') + '</h4>';
+    h += l.length ? l.slice(0, 100).map(function (t) { return '<div class="duerow"><span class="dd">' + (t.date ? t.date.slice(5).replace('-', '/') : '미정') + '</span><div>' + row(t) + (t.memo && !MEMO[t.id] ? '<div class="smemo">' + esc(t.memo) + '</div>' : '') + '</div></div>'; }).join('') : '<div class="empty">일치하는 항목이 없습니다.</div>';
+    return h + '<div class="prog-txt" style="margin-top:8px">업무/개인·프로젝트·태그 필터와 상관없이 전체에서 찾습니다. 메모가 없는 미래 반복 항목은 제외합니다.</div></div>';
+  }
   function render() {
     refreshFilters();
     document.querySelectorAll('#views button').forEach(function (b) { b.className = b.getAttribute('data-v') === S.view ? 'on' : ''; });
@@ -737,6 +753,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     document.getElementById('navgrp').style.display = /^(day|week|month)$/.test(S.view) ? 'flex' : 'none';
     document.getElementById('curlabel').textContent = label();
     var v = S.view;
+    if (Q) { document.getElementById('navgrp').style.display = 'none'; app.innerHTML = renderSearch(); return; }
     app.innerHTML = v === 'board' ? renderBoard() : v === 'day' ? renderDay() : v === 'week' ? renderWeek() : v === 'month' ? renderMonth() : v === 'projects' ? renderProjects() : v === 'report' ? renderReport() : renderRules();
     if (v === 'rules') updateRuleFields();
   }
@@ -831,8 +848,9 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   function dropSamples() { S.tasks = S.tasks.filter(function (t) { return !t.s; }); Object.keys(S.notes).forEach(function (k) { if (S.notes[k].s) delete S.notes[k]; }); }
 
   /* ---------- 이벤트 ---------- */
-  document.getElementById('views').addEventListener('click', function (e) { var v = e.target.getAttribute('data-v'); if (v) { if (v !== S.view && (v === 'day' || v === 'week' || v === 'month')) S.cur = TODAY; S.view = v; render(); } });
+  document.getElementById('views').addEventListener('click', function (e) { var v = e.target.getAttribute('data-v'); if (v) { Q = ''; document.getElementById('q').value = ''; if (v !== S.view && (v === 'day' || v === 'week' || v === 'month')) S.cur = TODAY; S.view = v; render(); } });
   document.getElementById('filters').addEventListener('click', function (e) { var f = e.target.getAttribute('data-f'); if (f) { S.filter = f; render(); } });
+  document.getElementById('q').addEventListener('input', function (e) { Q = e.target.value.trim(); render(); });
   document.getElementById('f-proj').addEventListener('change', function (e) { S.fproj = e.target.value; render(); });
   document.getElementById('f-tag').addEventListener('change', function (e) { S.ftag = e.target.value; render(); });
   document.getElementById('navgrp').addEventListener('click', function (e) {
