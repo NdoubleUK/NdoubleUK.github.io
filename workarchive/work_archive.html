@@ -270,7 +270,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   <div style="display:flex;flex-wrap:wrap;gap:8px">
     <button class="nav-btn primary" id="s-save">저장 후 연결</button>
     <button class="nav-btn" id="s-now">지금 동기화</button>
-    <button class="nav-btn danger" id="s-off">연결 해제 (토큰 삭제)</button>
+    <button class="nav-btn danger" id="s-off">연결 해제</button>
     <button class="nav-btn" id="s-sim" style="display:none">🧪 다른 기기에서 수정한 것처럼 시뮬레이션</button>
     <button class="nav-btn" id="btn-export">⬇ JSON 백업</button>
     <button class="nav-btn" id="btn-import">⬆ JSON 가져오기</button>
@@ -803,7 +803,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     document.getElementById('curlabel').textContent = label();
     var v = S.view;
     if (Q) { document.getElementById('navgrp').style.display = 'none'; app.innerHTML = renderSearch(); return; }
-    app.innerHTML = v === 'board' ? renderBoard() : v === 'day' ? renderDay() : v === 'week' ? renderWeek() : v === 'month' ? renderMonth() : v === 'projects' ? renderProjects() : v === 'stats' ? renderStats() : v === 'report' ? renderReport() : renderRules();
+    app.innerHTML = v === 'board' ? renderBoard() : v === 'day' ? renderDay() : v === 'week' ? renderWeek() : v === 'month' ? renderMonth() : v === 'projects' ? renderProjects() + '<div style="margin-top:14px">' + renderStats() + '</div>' : v === 'stats' ? renderStats() : v === 'report' ? renderReport() : renderRules();
     if (v === 'rules') updateRuleFields();
   }
   function softRender() { var a = document.activeElement; if (a && app.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) sync.stale = true; else render(); }
@@ -1036,7 +1036,15 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     document.getElementById('s-token').value = ''; dropSamples(); save(); render(); banner(); fillSettings(); doSync();
   });
   document.getElementById('s-now').addEventListener('click', function () { doSync(); });
-  document.getElementById('s-off').addEventListener('click', function () { try { localStorage.removeItem(TOKKEY); localStorage.removeItem(CFGKEY); } catch (e) {} setStatus('', '로컬 모드'); banner(); fillSettings(); });
+  document.getElementById('s-off').addEventListener('click', function () {
+    if (!confirm('연결을 해제하고 이 기기의 토큰을 삭제할까요?')) return;
+    var synced = document.getElementById('syncst').className.indexOf('ok') >= 0;
+    var wipe = confirm('이 기기에 저장된 할 일·메모·반복 규칙도 삭제할까요?\n\n[확인] 함께 삭제 (대여·공용 PC 반납 시)\n[취소] 토큰만 삭제하고 데이터는 남김' + (synced ? '' : '\n\n주의: 지금 동기화 완료 상태가 아닙니다. 삭제하면 올라가지 않은 변경은 복구할 수 없습니다.'));
+    if (wipe) {
+      try { localStorage.removeItem(TOKKEY); localStorage.removeItem(CFGKEY); localStorage.removeItem(MOCKKEY); localStorage.setItem(KEY, JSON.stringify({ tasks: [], notes: {}, rules: [] })); } catch (e) { alert('삭제에 실패했습니다. 브라우저의 사이트 데이터를 직접 삭제해 주세요.'); return; }
+      location.reload(); return;
+    }
+    try { localStorage.removeItem(TOKKEY); localStorage.removeItem(CFGKEY); } catch (e) {} setStatus('', '로컬 모드'); banner(); fillSettings(); });
   document.getElementById('s-sim').addEventListener('click', function () {
     var m = null; try { m = JSON.parse(localStorage.getItem(MOCKKEY)); } catch (e) {}
     if (!m) { m = { sha: 'm0', data: { v: 1, tasks: [], notes: {}, rules: [] } }; }
