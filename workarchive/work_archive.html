@@ -237,7 +237,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 
 <div class="bar">
   <div class="seg" id="views">
-    <button data-v="board">현황판</button><button data-v="day">일</button><button data-v="week">주</button><button data-v="month">월</button><button data-v="projects">프로젝트</button><button data-v="rules">반복</button><button data-v="report">보고</button>
+    <button data-v="board">현황판</button><button data-v="day">일</button><button data-v="week">주</button><button data-v="month">월</button><button data-v="projects">프로젝트</button><button data-v="stats">통계</button><button data-v="rules">반복</button><button data-v="report">보고</button>
   </div>
   <div id="navgrp" style="display:flex;align-items:center;gap:8px">
     <button class="nav-btn" data-nav="-1">◀</button>
@@ -434,6 +434,10 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   }
   function renderBoard() {
     var all = live().filter(visible), moreN = {}, firstR = {}, h = dueSummary() + '<div class="panel" style="margin-bottom:12px"><h4>➕ 카드 추가</h4><div class="addrow"><input type="text" class="ai" id="b-title" placeholder="작업 이름  예) 보고서 작성 #보고 @프로젝트A"><select id="b-cat"><option value="work">업무</option><option value="personal">개인</option></select><select id="b-pri"><option value="H">높음</option><option value="M" selected>보통</option><option value="L">낮음</option></select>' + projSelect('id="b-proj"') + '<input type="date" id="b-date"><button data-act="badd">추가</button></div></div>';
+    /* 7일 지난 완료 카드는 현황판에서만 숨김(마지막 수정일 기준, 데이터는 유지) */
+    var cut = ymd(addDays(new Date(), -7)), nAll = all.length;
+    all = all.filter(function (t) { return !(t.status === 'done' && ymd(new Date(t.u || 0)) < cut); });
+    var hiddenN = nAll - all.length;
     /* 반복 항목은 규칙별로 가장 가까운 미완료(예정) 1건만 카드로 표시 */
     all.filter(function (t) { return t.rk; }).sort(function (a, b) { var c = (a.date || '').localeCompare(b.date || ''); return a.status === 'done' ? -c : c; }).forEach(function (t) { var k = t.rk + '|' + t.status; if (!firstR[k]) firstR[k] = t.id; else moreN[k] = (moreN[k] || 0) + 1; });
     all = all.filter(function (t) { return !(t.rk && firstR[t.rk + '|' + t.status] !== t.id); });
@@ -447,7 +451,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
         h += '<div class="kc ' + t.cat + (over ? ' dueover' : '') + '" draggable="true" data-id="' + t.id + '"><div class="kt">' + esc(t.title) + chips(t) + '</div><div class="km"><span class="pri ' + t.pri + '"></span><span class="due">' + due + '</span><select class="stsel" data-st="' + t.id + '" title="상태 변경">' + STAT.map(function (s2) { return '<option value="' + s2[0] + '"' + (s2[0] === t.status ? ' selected' : '') + '>' + s2[1] + '</option>'; }).join('') + '</select>' + memoBtn(t) + (grp ? '' : '<button class="x" data-act="del" data-id="' + t.id + '">✕</button>') + '</div>' + memoBox(t) + '</div>'; });
       h += '</div>';
     });
-    return h + '</div><div class="prog-txt" style="margin-top:8px">카드를 드래그해서 다른 열로 옮기면 상태가 바뀝니다. 기한이 지난 미완료 카드는 빨간색으로 표시됩니다.</div>';
+    return h + '</div><div class="prog-txt" style="margin-top:8px">카드를 드래그해서 다른 열로 옮기면 상태가 바뀝니다. 기한이 지난 미완료 카드는 빨간색으로 표시됩니다. 완료 카드는 7일이 지나면 여기서만 숨겨집니다' + (hiddenN ? ' (현재 ' + hiddenN + '건 숨김, 일·주·월·검색에서 확인)' : '') + '.</div>';
   }
   function bar(name, done, total) {
     var p = total ? Math.round(done / total * 100) : 0;
@@ -468,7 +472,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     month.forEach(function (t) { var k = t.proj || '프로젝트 없음'; if (!map[k]) map[k] = []; map[k].push(t); });
     var names = Object.keys(map).sort(function (a, b) { return done(map[b]) - done(map[a]) || a.localeCompare(b); });
     var w = month.filter(function (t) { return t.cat === 'work'; }).length, wp = month.length ? Math.round(w / month.length * 100) : 0;
-    var h = '<div class="grid2" style="margin-top:14px"><div class="panel"><h4>📊 완료율</h4>' + periods.map(function (x) { return bar(x[0], done(x[1]), x[1].length); }).join('') + '<div class="prog-txt" style="margin-top:8px">오늘까지의 할 일과 미리 완료한 항목만 셉니다.</div></div>';
+    var h = '<div class="grid2"><div class="panel"><h4>📊 완료율</h4>' + periods.map(function (x) { return bar(x[0], done(x[1]), x[1].length); }).join('') + '<div class="prog-txt" style="margin-top:8px">오늘까지의 할 일과 미리 완료한 항목만 셉니다.</div></div>';
     h += '<div class="panel"><h4>📁 이번 달 프로젝트별 완료</h4>' + (names.length ? names.map(function (k) { return bar(k, done(map[k]), map[k].length); }).join('') : '<div class="empty">이번 달 항목이 없습니다.</div>') +
       '<h4 style="margin-top:14px">⚖ 이번 달 업무 / 개인</h4>' + (month.length ? '<div class="ratio"><i style="width:' + wp + '%"></i></div><div class="prog-txt">업무 ' + w + '건 (' + wp + '%) · 개인 ' + (month.length - w) + '건 (' + (100 - wp) + '%)</div>' : '<div class="empty">이번 달 항목이 없습니다.</div>') + '</div></div>';
     return h;
@@ -799,7 +803,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     document.getElementById('curlabel').textContent = label();
     var v = S.view;
     if (Q) { document.getElementById('navgrp').style.display = 'none'; app.innerHTML = renderSearch(); return; }
-    app.innerHTML = v === 'board' ? renderBoard() : v === 'day' ? renderDay() : v === 'week' ? renderWeek() : v === 'month' ? renderMonth() : v === 'projects' ? renderProjects() + renderStats() : v === 'report' ? renderReport() : renderRules();
+    app.innerHTML = v === 'board' ? renderBoard() : v === 'day' ? renderDay() : v === 'week' ? renderWeek() : v === 'month' ? renderMonth() : v === 'projects' ? renderProjects() : v === 'stats' ? renderStats() : v === 'report' ? renderReport() : renderRules();
     if (v === 'rules') updateRuleFields();
   }
   function softRender() { var a = document.activeElement; if (a && app.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) sync.stale = true; else render(); }
