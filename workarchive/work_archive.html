@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f172a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Archive">
 <title>Working Archive</title>
 <style>
 :root { --bg:#0f172a; --card:#111827; --primary:#6366f1; --text:#e5e7eb; --sub:#9ca3af; --line:#1f2937; --work:#6366f1; --personal:#10b981; }
@@ -157,6 +161,39 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .preview th { background:rgba(99,102,241,.15); }
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#111827; border:1px solid #6366f1; color:#e5e7eb; padding:8px 16px; border-radius:10px; font-size:13px; z-index:999; }
 .panel h4 .nav-btn { margin-left:10px; font-weight:400; }
+.stsel { display:none; }
+@media (max-width:640px) {
+  nav { padding:10px 14px; } nav h3 { font-size:16px; }
+  main { padding:12px 12px 50px; }
+  .banner { font-size:12px; padding:8px 10px; margin-bottom:10px; }
+  .bar { gap:8px; }
+  .seg { display:flex; flex-wrap:nowrap; width:100%; overflow-x:auto; }
+  .seg button { flex:1 0 auto; padding:9px 12px; font-size:14px; }
+  #navgrp { width:100%; justify-content:space-between; }
+  .cur-label { min-width:0; flex:1; font-size:16px; }
+  .nav-btn { padding:8px 12px; }
+  .spacer { display:none; }
+  .fsel { max-width:none; flex:1 1 40%; padding:7px 8px; font-size:14px; }
+  .chip { padding:6px 14px; font-size:13.5px; }
+  input[type=text], input[type=date], input[type=number], input[type=password], select, textarea { font-size:16px !important; }
+  .addrow input[type=text] { flex:1 1 100%; }
+  .addrow select, .addrow input[type=date] { flex:1 1 40%; }
+  .addrow button { padding:8px 16px; }
+  .tk { padding:9px 2px; }
+  .tk input[type=checkbox] { width:22px; height:22px; }
+  .x, .mbtn { padding:6px 10px; font-size:15px; }
+  .board { grid-template-columns:1fr; }
+  .bcol { min-height:0; }
+  .kc { cursor:default; }
+  .stsel { display:inline-block; background:#111827; color:var(--text); border:1px solid #374151; border-radius:8px; padding:3px 6px; }
+  .stat-row { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
+  .cell { min-height:62px; padding:4px; } .cell .ln, .cell .more { display:none; }
+  .cell .dn { flex-direction:column; align-items:center; gap:0; }
+  .cal { gap:3px; }
+  .panel { padding:12px; }
+  .preview { min-height:0; padding:10px; }
+  .pgrid { grid-template-columns:1fr; }
+}
 </style>
 </head>
 <body>
@@ -353,7 +390,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
       l.forEach(function (t) { var over = t.date && t.date < TODAY && t.status !== 'done'; var gk = t.rk ? t.rk + '|' + t.status : '', mn = gk ? (moreN[gk] || 0) : 0, isDone = t.status === 'done', grp = t.rk && isDone, ex = '';
         if (mn) ex = t.status === 'todo' ? ' · 이후 ' + mn + '건 예정' : isDone ? '' : ' · ×' + (mn + 1) + '건';
         var due = grp ? '✔ ' + (mn + 1) + '건 완료 · 최근 ' + (t.date ? t.date.slice(5).replace('-', '/') : '') : (t.date ? t.date.slice(5).replace('-', '/') + (over ? ' 지연' : '') : '기한 없음') + ex;
-        h += '<div class="kc ' + t.cat + (over ? ' dueover' : '') + '" draggable="true" data-id="' + t.id + '"><div class="kt">' + esc(t.title) + chips(t) + '</div><div class="km"><span class="pri ' + t.pri + '"></span><span class="due">' + due + '</span>' + memoBtn(t) + (grp ? '' : '<button class="x" data-act="del" data-id="' + t.id + '">✕</button>') + '</div>' + memoBox(t) + '</div>'; });
+        h += '<div class="kc ' + t.cat + (over ? ' dueover' : '') + '" draggable="true" data-id="' + t.id + '"><div class="kt">' + esc(t.title) + chips(t) + '</div><div class="km"><span class="pri ' + t.pri + '"></span><span class="due">' + due + '</span><select class="stsel" data-st="' + t.id + '" title="상태 변경">' + STAT.map(function (s2) { return '<option value="' + s2[0] + '"' + (s2[0] === t.status ? ' selected' : '') + '>' + s2[1] + '</option>'; }).join('') + '</select>' + memoBtn(t) + (grp ? '' : '<button class="x" data-act="del" data-id="' + t.id + '">✕</button>') + '</div>' + memoBox(t) + '</div>'; });
       h += '</div>';
     });
     return h + '</div><div class="prog-txt" style="margin-top:8px">카드를 드래그해서 다른 열로 옮기면 상태가 바뀝니다. 기한이 지난 미완료 카드는 빨간색으로 표시됩니다.</div>';
@@ -805,7 +842,8 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     else if (act === 'rdel') { if (confirm('이 반복 규칙을 삭제할까요? 오늘 이후의 미완료 반복 항목도 함께 삭제됩니다.')) deleteRule(id); }
   });
   app.addEventListener('change', function (e) {
-    var id = e.target.id;
+    var id = e.target.id, stId = e.target.getAttribute && e.target.getAttribute('data-st');
+    if (stId) { var st = find(stId); if (st) { st.status = e.target.value; st.u = Date.now(); changed(); render(); } return; }
     if (id === 'r-type') updateRuleFields();
     else if (id === 'rp-type') { S.rpt.type = e.target.value; genReport(); render(); }
     else if (id === 'rp-date') { if (e.target.value) { S.rpt.date = e.target.value; genReport(); render(); } }
