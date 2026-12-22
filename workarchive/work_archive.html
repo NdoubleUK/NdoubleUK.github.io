@@ -165,6 +165,14 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#111827; border:1px solid #6366f1; color:#e5e7eb; padding:8px 16px; border-radius:10px; font-size:13px; z-index:999; }
 .panel h4 .nav-btn { margin-left:10px; font-weight:400; }
 .stsel { display:none; }
+.duebar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.due-b { background:#111827; color:var(--sub); border:1px solid #374151; border-radius:10px; padding:8px 14px; font-family:inherit; font-size:13.5px; cursor:pointer; }
+.due-b b { margin-left:4px; font-size:16px; color:var(--text); }
+.due-b.over.has { border-color:#ef4444; color:#fca5a5; } .due-b.over.has b { color:#f87171; }
+.due-b.today.has b { color:#fbbf24; }
+.due-b.on { background:rgba(99,102,241,.18); border-color:#6366f1; }
+.duerow { display:grid; grid-template-columns:48px 1fr; gap:6px; align-items:center; }
+.duerow .dd { font-size:12px; color:var(--sub); }
 @media (display-mode: standalone) { nav a { display:none; } }
 @media (max-width:640px) {
   nav { padding:10px 14px; } nav h3 { font-size:16px; }
@@ -382,8 +390,25 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     h += '<div class="grid2"><div class="panel"><h4>📊 월간 진행률</h4>' + prog(ml) + '</div><div class="panel"><h4>🎯 월간 목표 / 회고</h4>' + noteBox('M' + mk, '이번 달 목표와 회고') + '</div></div>';
     return h;
   }
+  var DUE = '';
+  function dueSummary() {
+    var open = live().filter(function (t) { return visible(t) && t.status !== 'done' && t.date; });
+    var sun = ymd(addDays(monday(new Date()), 6));
+    var g = {
+      over: open.filter(function (t) { return t.date < TODAY; }),
+      today: open.filter(function (t) { return t.date === TODAY; }),
+      week: open.filter(function (t) { return t.date > TODAY && t.date <= sun; })
+    };
+    var names = { over: '⚠ 지연', today: '📌 오늘', week: '🗓 이번 주 남음' };
+    var h = '<div class="duebar">' + ['over', 'today', 'week'].map(function (k) { return '<button class="due-b ' + k + (g[k].length ? ' has' : '') + (DUE === k ? ' on' : '') + '" data-act="due" data-k="' + k + '">' + names[k] + ' <b>' + g[k].length + '</b></button>'; }).join('') + '</div>';
+    if (DUE) {
+      var l = g[DUE].sort(function (a, b) { return a.date.localeCompare(b.date) || sortT(a, b); });
+      h += '<div class="panel" style="margin-bottom:12px"><h4>' + names[DUE] + ' 목록</h4>' + (l.length ? l.map(function (t) { return '<div class="duerow"><span class="dd">' + t.date.slice(5).replace('-', '/') + '</span><div>' + row(t) + '</div></div>'; }).join('') : '<div class="empty">해당하는 할 일이 없습니다.</div>') + '</div>';
+    }
+    return h;
+  }
   function renderBoard() {
-    var all = live().filter(visible), moreN = {}, firstR = {}, h = '<div class="panel" style="margin-bottom:12px"><h4>➕ 카드 추가</h4><div class="addrow"><input type="text" class="ai" id="b-title" placeholder="작업 이름  예) 보고서 작성 #보고 @프로젝트A"><select id="b-cat"><option value="work">업무</option><option value="personal">개인</option></select><select id="b-pri"><option value="H">높음</option><option value="M" selected>보통</option><option value="L">낮음</option></select>' + projSelect('id="b-proj"') + '<input type="date" id="b-date"><button data-act="badd">추가</button></div></div>';
+    var all = live().filter(visible), moreN = {}, firstR = {}, h = dueSummary() + '<div class="panel" style="margin-bottom:12px"><h4>➕ 카드 추가</h4><div class="addrow"><input type="text" class="ai" id="b-title" placeholder="작업 이름  예) 보고서 작성 #보고 @프로젝트A"><select id="b-cat"><option value="work">업무</option><option value="personal">개인</option></select><select id="b-pri"><option value="H">높음</option><option value="M" selected>보통</option><option value="L">낮음</option></select>' + projSelect('id="b-proj"') + '<input type="date" id="b-date"><button data-act="badd">추가</button></div></div>';
     /* 반복 항목은 규칙별로 가장 가까운 미완료(예정) 1건만 카드로 표시 */
     all.filter(function (t) { return t.rk; }).sort(function (a, b) { var c = (a.date || '').localeCompare(b.date || ''); return a.status === 'done' ? -c : c; }).forEach(function (t) { var k = t.rk + '|' + t.status; if (!firstR[k]) firstR[k] = t.id; else moreN[k] = (moreN[k] || 0) + 1; });
     all = all.filter(function (t) { return !(t.rk && firstR[t.rk + '|' + t.status] !== t.id); });
@@ -814,6 +839,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   app.addEventListener('click', function (e) {
     var el = e.target.closest('[data-act]'); if (!el) return; var act = el.getAttribute('data-act'), id = el.getAttribute('data-id'), t;
     if (act === 'chk') { t = find(id); if (t) { t.status = t.status === 'done' ? 'todo' : 'done'; t.u = Date.now(); changed(); render(); } }
+    else if (act === 'due') { var dk = el.getAttribute('data-k'); DUE = DUE === dk ? '' : dk; render(); }
     else if (act === 'memo') { MEMO[id] = !MEMO[id]; render(); }
     else if (act === 'del') { t = find(id); if (t) { t.d = 1; t.u = Date.now(); changed(); render(); } }
     else if (act === 'today') { t = find(id); if (t) { t.date = S.cur; t.u = Date.now(); changed(); render(); } }
