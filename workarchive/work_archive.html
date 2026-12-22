@@ -761,16 +761,36 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 
   /* ---------- 데이터 조작 ---------- */
   function find(id) { for (var i = 0; i < S.tasks.length; i++) if (S.tasks[i].id === id && !S.tasks[i].d) return S.tasks[i]; return null; }
+  function pickDate(text) {
+    var date = '', now = parse(TODAY);
+    var re = /(^|\s)(?:(오늘|내일|모레)|(?:(이번\s?주|다음\s?주)\s?)?([월화수목금토일])요일|(\d{1,2})\/(\d{1,2}))(?:까지)?(?=\s|$)/;
+    var m = re.exec(text);
+    if (!m) return { text: text, date: '' };
+    if (m[2]) date = ymd(addDays(now, { '오늘': 0, '내일': 1, '모레': 2 }[m[2]]));
+    else if (m[4]) {
+      var idx = '월화수목금토일'.indexOf(m[4]);
+      if (m[3]) date = ymd(addDays(monday(now), idx + (m[3].charAt(0) === '다' ? 7 : 0)));
+      else date = ymd(addDays(now, (idx - (now.getDay() + 6) % 7 + 7) % 7));
+    } else {
+      var mo = +m[5] - 1, dd = +m[6], d = new Date(now.getFullYear(), mo, dd);
+      if (d.getMonth() !== mo || d.getDate() !== dd) return { text: text, date: '' };
+      if (now - d > 90 * 86400000) d = new Date(now.getFullYear() + 1, mo, dd);
+      date = ymd(d);
+    }
+    return { text: text.slice(0, m.index) + m[1] + text.slice(m.index + m[0].length), date: date };
+  }
   function parseQuick(s) {
+    var pd = pickDate(s); s = pd.text;
     var tags = [], proj = '';
     var t = s.replace(/(^|\s)#([^\s#@]+)/g, function (m, a, b) { tags.push(b); return a; }).replace(/(^|\s)@([^\s#@]+)/g, function (m, a, b) { proj = b; return a; });
-    return { title: t.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, ''), proj: proj, tags: uniq(tags) };
+    return { title: t.replace(/\s+/g, ' ').replace(/^\s+|\s+$/g, ''), proj: proj, tags: uniq(tags), date: pd.date };
   }
   function addTask(raw, date, cat, pri, status, projSel) {
     var q = parseQuick(raw); if (!q.title) return;
     var tg = q.tags.slice(); if (S.ftag && tg.indexOf(S.ftag) < 0) tg.push(S.ftag);
-    S.tasks.push({ id: uid(), title: q.title, date: date || '', cat: cat || 'work', pri: pri || 'M', status: status || 'todo', proj: q.proj || projSel || '', tags: tg, u: Date.now() });
+    S.tasks.push({ id: uid(), title: q.title, date: q.date || date || '', cat: cat || 'work', pri: pri || 'M', status: status || 'todo', proj: q.proj || projSel || '', tags: tg, u: Date.now() });
     changed(); render();
+    if (q.date) toast((+q.date.slice(5, 7)) + '/' + (+q.date.slice(8)) + ' 날짜로 등록했습니다');
   }
 
   /* ---------- GitHub 동기화 ---------- */
