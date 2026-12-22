@@ -235,7 +235,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   var STAT = [['todo', '예정'], ['doing', '진행 중'], ['wait', '대기 / 검토'], ['done', '완료']];
   var TODAY = ymd(new Date());
   var app = document.getElementById('app');
-  var S = { tasks: [], notes: {}, rules: [], view: 'day', cur: TODAY, filter: 'all', fproj: '', ftag: '', rpt: { type: 'daily', date: TODAY, work: true, excl: true, md: '', title: '', head: '', asis: '', tobe: '', note: '' } };
+  var S = { tasks: [], notes: {}, rules: [], view: 'board', cur: TODAY, filter: 'all', fproj: '', ftag: '', rpt: { type: 'daily', date: TODAY, work: true, excl: true, md: '', title: '', head: '', asis: '', tobe: '', note: '' } };
   var sync = { busy: false, again: false, timer: null, stale: false };
 
   /* ---------- 저장 / 초기 데이터 ---------- */
@@ -750,7 +750,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   function dropSamples() { S.tasks = S.tasks.filter(function (t) { return !t.s; }); Object.keys(S.notes).forEach(function (k) { if (S.notes[k].s) delete S.notes[k]; }); }
 
   /* ---------- 이벤트 ---------- */
-  document.getElementById('views').addEventListener('click', function (e) { var v = e.target.getAttribute('data-v'); if (v) { S.view = v; render(); } });
+  document.getElementById('views').addEventListener('click', function (e) { var v = e.target.getAttribute('data-v'); if (v) { if (v !== S.view && (v === 'day' || v === 'week' || v === 'month')) S.cur = TODAY; S.view = v; render(); } });
   document.getElementById('filters').addEventListener('click', function (e) { var f = e.target.getAttribute('data-f'); if (f) { S.filter = f; render(); } });
   document.getElementById('f-proj').addEventListener('change', function (e) { S.fproj = e.target.value; render(); });
   document.getElementById('f-tag').addEventListener('change', function (e) { S.ftag = e.target.value; render(); });
@@ -867,8 +867,16 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   document.getElementById('btn-import').addEventListener('click', function () { document.getElementById('file-import').click(); });
   document.getElementById('file-import').addEventListener('change', function (e) { var f = e.target.files[0]; if (!f) return; var r = new FileReader(); r.onload = function () { try { var o = JSON.parse(r.result); mergeIn({ tasks: o.tasks || [], notes: o.notes || {}, rules: o.rules || [] }); changed(); render(); } catch (x) { alert('JSON 파일을 읽을 수 없습니다.'); } }; r.readAsText(f); });
   document.getElementById('btn-reset').addEventListener('click', function () { if (confirm('샘플 데이터로 초기화할까요? (이 브라우저의 현재 데이터가 사라집니다)')) { seed(); save(); render(); schedule(); } });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { if (generate()) { save(); softRender(); schedule(); } if (connected()) doSync(); } });
-  setInterval(function () { if (!document.hidden && connected()) doSync(); }, 120000);
+  function rollDate() {
+    var n = ymd(new Date());
+    if (n === TODAY) return false;
+    var wasToday = S.cur === TODAY; TODAY = n; if (wasToday) S.cur = TODAY; S.rpt.date = TODAY;
+    if (generate()) { save(); schedule(); }
+    render(); return true;
+  }
+  setInterval(rollDate, 60000);
+  window.addEventListener('focus', rollDate);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { rollDate(); if (generate()) { save(); softRender(); schedule(); } if (connected()) doSync(); } });  setInterval(function () { if (!document.hidden && connected()) doSync(); }, 120000);
 
   if (generate()) save();
   banner(); render();
