@@ -425,7 +425,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
       week: open.filter(function (t) { return t.date > TODAY && t.date <= sun; })
     };
     var names = { over: '⚠ 지연', today: '📌 오늘', week: '🗓 이번 주 남음' };
-    var h = '<div class="duebar">' + ['over', 'today', 'week'].map(function (k) { return '<button class="due-b ' + k + (g[k].length ? ' has' : '') + (DUE === k ? ' on' : '') + '" data-act="due" data-k="' + k + '">' + names[k] + ' <b>' + g[k].length + '</b></button>'; }).join('') + '</div>';
+    var h = '<div class="duebar">' + ['over', 'today', 'week'].map(function (k) { return '<button class="due-b ' + (k === 'week' ? 'thisweek' : k) + (g[k].length ? ' has' : '') + (DUE === k ? ' on' : '') + '" data-act="due" data-k="' + k + '">' + names[k] + ' <b>' + g[k].length + '</b></button>'; }).join('') + '</div>';
     if (DUE) {
       var l = g[DUE].sort(function (a, b) { return a.date.localeCompare(b.date) || sortT(a, b); });
       h += '<div class="panel" style="margin-bottom:12px"><h4>' + names[DUE] + ' 목록</h4>' + (l.length ? l.map(function (t) { return '<div class="duerow"><span class="dd">' + t.date.slice(5).replace('-', '/') + '</span><div>' + row(t) + '</div></div>'; }).join('') : '<div class="empty">해당하는 할 일이 없습니다.</div>') + '</div>';
