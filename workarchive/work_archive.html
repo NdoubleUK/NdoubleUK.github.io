@@ -79,6 +79,17 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .wcol .tk.w { border-left:3px solid var(--work); padding-left:6px; }
 .wcol .tk.p { border-left:3px solid var(--personal); padding-left:6px; }
 .wcol .addrow input[type=text] { font-size:12px; padding:4px 7px; }
+.week.wl { display:block; overflow:visible; }
+.wl .wcol { display:grid; grid-template-columns:96px 1fr; gap:14px; min-height:0; margin-bottom:8px; padding:10px 14px; align-items:start; }
+.wl .wcol .wh { flex-direction:column; gap:2px; margin:2px 0 0; font-size:15px; }
+.wl .wcol .wh span { font-size:12px; }
+.wl .wcol .tk { font-size:14px; align-items:center; padding:6px 2px 6px 8px; }
+.wl .wcol .tk .tt { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
+.wl .wcol .tk .chips { display:inline-flex; flex-wrap:wrap; gap:4px; margin:0; }
+.wl .wcol .empty { padding:4px 0; }
+.wl .wcol .addrow { margin-top:4px; }
+.wl .wcol .addrow input[type=text] { font-size:13px; padding:5px 9px; }
+@media (max-width:640px) { .wl .wcol { grid-template-columns:1fr; gap:6px; } .wl .wcol .wh { flex-direction:row; justify-content:flex-start; gap:8px; } }
 .wcol .addrow button { padding:3px 8px; }
 .cal { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; }
 .cal .dh { text-align:center; font-size:12.5px; color:var(--sub); padding:4px; }
@@ -304,10 +315,10 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     return h;
   }
   function renderWeek() {
-    var m = monday(parse(S.cur)), h = '<div class="week">', all = [], i;
+    var m = monday(parse(S.cur)), h = '<div class="week wl">', all = [], i;
     for (i = 0; i < 7; i++) {
       var d = addDays(m, i), k = ymd(d), l = byDate(k); all = all.concat(l);
-      h += '<div class="wcol' + (k === TODAY ? ' today' : '') + (i === 6 ? ' sun' : '') + (i === 5 ? ' sat' : '') + '"><div class="wh">' + DOW[d.getDay()] + '<span>' + (d.getMonth() + 1) + '/' + d.getDate() + '</span></div>' + (l.length ? l.map(wrow).join('') : '<div class="empty">-</div>') + addRow(k, true) + '</div>';
+      h += '<div class="wcol' + (k === TODAY ? ' today' : '') + (i === 6 ? ' sun' : '') + (i === 5 ? ' sat' : '') + '"><div class="wh">' + DOW[d.getDay()] + '<span>' + (d.getMonth() + 1) + '/' + d.getDate() + '</span></div><div class="wb">' + (l.length ? l.map(wrow).join('') : '<div class="empty">-</div>') + addRow(k, true) + '</div></div>';
     }
     h += '</div><div class="grid2" style="margin-top:14px"><div class="panel"><h4>📊 주간 진행률 <button class="nav-btn" data-act="rpt-week">📝 주간 보고 초안</button></h4>' + prog(all) + '</div><div class="panel"><h4>📝 주간 회고</h4>' + noteBox('W' + ymd(m), '이번 주 성과, 아쉬운 점, 다음 주 계획') + '</div></div>';
     return h;
