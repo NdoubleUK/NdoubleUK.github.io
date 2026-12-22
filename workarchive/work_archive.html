@@ -184,8 +184,10 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .ratio i { display:block; height:100%; background:var(--work); }
 .subn { margin-left:3px; font-size:11px; color:#a5b4fc; }
 .subrow { display:flex; align-items:center; gap:8px; padding:3px 0; font-size:13px; }
-.subrow span { flex:1; min-width:0; word-break:break-word; text-align:left; }
-.subrow.done span { text-decoration:line-through; color:#6b7280; }
+.subrow .subtx { flex:1; min-width:0; background:transparent; color:inherit; border:1px solid transparent; border-radius:6px; padding:3px 6px; font:inherit; }
+.subrow .subtx:hover { border-color:#374151; }
+.subrow .subtx:focus { border-color:#6366f1; background:#0a0f1c; color:#e5e7eb; outline:none; text-decoration:none; }
+.subrow.done .subtx { text-decoration:line-through; color:#6b7280; }
 .subrow input[type=checkbox] { accent-color:#6366f1; width:16px; height:16px; }
 .subin { width:100%; box-sizing:border-box; margin-top:4px; background:#0a0f1c; color:#e5e7eb; border:1px solid #1f2937; border-radius:8px; padding:6px 9px; font:inherit; font-size:13px; }
 .qbox { background:#111827; color:var(--text); border:1px solid #374151; border-radius:8px; padding:5px 10px; font-family:inherit; font-size:13px; width:230px; }
@@ -369,7 +371,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   function memoBtn(t) { var c = subCount(t), has = t.memo || c; return '<button class="mbtn' + (has ? ' has' : '') + '" data-act="memo" data-id="' + t.id + '" title="메모 · 체크리스트">📝' + (c ? '<small class="subn">' + c + '</small>' : '') + '</button>'; }
   function memoBox(t) {
     if (!MEMO[t.id]) return '';
-    var items = (t.sub || []).map(function (x, i) { return '<div class="subrow' + (x.d ? ' done' : '') + '"><input type="checkbox" data-act="subchk" data-id="' + t.id + '" data-i="' + i + '"' + (x.d ? ' checked' : '') + '><span>' + esc(x.t) + '</span><button class="x" data-act="subdel" data-id="' + t.id + '" data-i="' + i + '" title="항목 삭제">✕</button></div>'; }).join('');
+    var items = (t.sub || []).map(function (x, i) { return '<div class="subrow' + (x.d ? ' done' : '') + '"><input type="checkbox" data-act="subchk" data-id="' + t.id + '" data-i="' + i + '"' + (x.d ? ' checked' : '') + '><input type="text" class="subtx" data-subedit="' + t.id + '" data-i="' + i + '" value="' + esc(x.t) + '" title="눌러서 수정"><button class="x" data-act="subdel" data-id="' + t.id + '" data-i="' + i + '" title="항목 삭제">✕</button></div>'; }).join('');
     return '<div class="mbox"><textarea data-memo="' + t.id + '" placeholder="진행 내용, 결과, 이슈 등을 적어 두세요.">' + esc(t.memo || '') + '</textarea>' + items + '<input type="text" class="subin" data-sub="' + t.id + '" placeholder="☑ 체크 항목 입력 후 Enter"></div>';
   }
   function subEdit(id, fn) {
@@ -1097,6 +1099,15 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   });
   app.addEventListener('change', function (e) {
     var id = e.target.id, stId = e.target.getAttribute && e.target.getAttribute('data-st');
+    var seId = e.target.getAttribute && e.target.getAttribute('data-subedit');
+    if (seId) {
+      var se = find(seId), si2 = +e.target.getAttribute('data-i'), nv = e.target.value.trim();
+      if (se && se.sub && se.sub[si2]) {
+        if (!nv) { e.target.value = se.sub[si2].t; return; }
+        se.sub = se.sub.map(function (x, j) { return { t: j === si2 ? nv : x.t, d: x.d }; }); se.u = Date.now(); changed();
+      }
+      return;
+    }
     if (stId) { var st = find(stId); if (st) { st.status = e.target.value; st.u = Date.now(); changed(); render(); } return; }
     if (id === 'r-type') updateRuleFields();
     else if (id === 'rp-type') { S.rpt.type = e.target.value; genReport(); render(); }
@@ -1108,6 +1119,10 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   app.addEventListener('click', function (e) { var d = e.target; if (d && d.tagName === 'INPUT' && d.type === 'date' && d.showPicker) { try { d.showPicker(); } catch (x) {} } });
   app.addEventListener('keydown', function (e) {
     var t = e.target;
+    if (t && t.getAttribute && t.getAttribute('data-subedit') && !e.isComposing) {
+      if (e.key === 'Enter') { e.preventDefault(); t.blur(); return; }
+      if (e.key === 'Escape') { t.value = t.defaultValue; t.blur(); return; }
+    }
     var sid = t && t.getAttribute && t.getAttribute('data-sub');
     if (sid && e.key === 'Enter' && !e.isComposing) {
       var v = t.value.trim(); if (!v) return; e.preventDefault();
