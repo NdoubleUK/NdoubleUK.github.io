@@ -165,6 +165,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#111827; border:1px solid #6366f1; color:#e5e7eb; padding:8px 16px; border-radius:10px; font-size:13px; z-index:999; }
 .panel h4 .nav-btn { margin-left:10px; font-weight:400; }
 .stsel { display:none; }
+.addrow input[type=time] { background:#0b1120; color:var(--text); border:1px solid #374151; border-radius:8px; padding:6px 9px; font-family:inherit; font-size:13px; }
 .stbar { display:grid; grid-template-columns:92px 1fr 92px; gap:8px; align-items:center; padding:4px 0; font-size:13px; }
 .stbar .prog { margin:0; }
 .stn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -783,6 +784,44 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     document.getElementById('f-proj').innerHTML = '<option value="">전체 프로젝트</option>' + ps.map(function (p) { return '<option value="' + esc(p) + '"' + (p === S.fproj ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('');
     document.getElementById('f-tag').innerHTML = '<option value="">전체 태그</option>' + ts.map(function (g) { return '<option value="' + esc(g) + '"' + (g === S.ftag ? ' selected' : '') + '>#' + esc(g) + '</option>'; }).join('');
   }
+  /* ---------- 보고 알림(캘린더 등록) ---------- */
+  var ALKEY = 'workarchive.alarm', APPURL = 'https://ndoubleuk.github.io/workarchive/work_archive.html';
+  var BYDAY = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+  function getAl() { var a = { days: [0, 1, 2, 3, 4], time: '17:30', title: '일간 보고 작성' }; try { var o = JSON.parse(localStorage.getItem(ALKEY) || 'null'); if (o) a = o; } catch (e) {} return a; }
+  function renderAlarm() {
+    var a = getAl();
+    return '<div class="panel" style="margin-top:14px"><h4>⏰ 알림 등록 (휴대폰·PC 캘린더)</h4>' +
+      '<div class="addrow" style="align-items:center;margin:0">' + ['월', '화', '수', '목', '금', '토', '일'].map(function (n, i) { return '<label class="prog-txt" style="display:flex;gap:4px;align-items:center"><input type="checkbox" class="al-day" value="' + i + '"' + (a.days.indexOf(i) >= 0 ? ' checked' : '') + '>' + n + '</label>'; }).join('') + '</div>' +
+      '<div class="addrow"><input type="time" id="al-time" value="' + esc(a.time) + '"><input type="text" id="al-title" value="' + esc(a.title) + '" placeholder="알림 제목"></div>' +
+      '<div class="addrow"><button data-act="al-ics">캘린더 파일(.ics) 받기</button><button data-act="al-g" style="background:#374151">Google 캘린더에 추가</button></div>' +
+      '<div class="prog-txt" style="margin-top:6px">아이폰·Outlook은 .ics, Google 캘린더는 오른쪽 버튼을 씁니다. 일정에는 제목과 페이지 주소만 들어갑니다. 끄려면 캘린더에서 반복 일정을 삭제하세요.</div></div>';
+  }
+  function readAl() {
+    var days = []; app.querySelectorAll('.al-day').forEach(function (c) { if (c.checked) days.push(+c.value); });
+    var a = { days: days, time: document.getElementById('al-time').value, title: document.getElementById('al-title').value.trim() || '일간 보고 작성' };
+    if (!days.length || !/^\d\d:\d\d/.test(a.time)) { alert('요일과 시각을 선택해 주세요.'); return null; }
+    try { localStorage.setItem(ALKEY, JSON.stringify(a)); } catch (e) {}
+    return a;
+  }
+  function alInfo(a) {
+    var hm = a.time.split(':'), now = new Date(), s = null, i;
+    for (i = 0; i < 8 && !s; i++) { var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, +hm[0], +hm[1]); if (a.days.indexOf((d.getDay() + 6) % 7) >= 0 && d > now) s = d; }
+    function f(d) { return ymd(d).replace(/-/g, '') + 'T' + pad(d.getHours()) + pad(d.getMinutes()) + '00'; }
+    return { start: f(s), end: f(new Date(s.getTime() + 15 * 60000)), rule: 'FREQ=WEEKLY;BYDAY=' + a.days.map(function (n) { return BYDAY[n]; }).join(',') };
+  }
+  function alIcs() {
+    var a = readAl(); if (!a) return;
+    var i = alInfo(a), t = a.title.replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1');
+    var txt = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//NDoubleUK//WorkingArchive//KO', 'BEGIN:VEVENT', 'UID:wa-' + Date.now() + '@ndoubleuk.github.io', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d{3}/g, ''), 'DTSTART:' + i.start, 'DTEND:' + i.end, 'RRULE:' + i.rule, 'SUMMARY:' + t, 'DESCRIPTION:' + APPURL, 'URL:' + APPURL, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + t, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR', ''].join('\r\n');
+    var u = URL.createObjectURL(new Blob([txt], { type: 'text/calendar;charset=utf-8' })), l = document.createElement('a');
+    l.href = u; l.download = 'workarchive-reminder.ics'; document.body.appendChild(l); l.click(); l.remove();
+    setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+  }
+  function alGoogle() {
+    var a = readAl(); if (!a) return;
+    var i = alInfo(a);
+    window.open('https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(a.title) + '&dates=' + i.start + '/' + i.end + '&ctz=Asia/Seoul&recur=' + encodeURIComponent('RRULE:' + i.rule) + '&details=' + encodeURIComponent(APPURL), '_blank', 'noopener');
+  }
   var Q = '';
   function renderSearch() {
     var words = Q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -803,7 +842,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     document.getElementById('curlabel').textContent = label();
     var v = S.view;
     if (Q) { document.getElementById('navgrp').style.display = 'none'; app.innerHTML = renderSearch(); return; }
-    app.innerHTML = v === 'board' ? renderBoard() : v === 'day' ? renderDay() : v === 'week' ? renderWeek() : v === 'month' ? renderMonth() : v === 'projects' ? renderProjects() + '<div style="margin-top:14px">' + renderStats() + '</div>' : v === 'stats' ? renderStats() : v === 'report' ? renderReport() : renderRules();
+    app.innerHTML = v === 'board' ? renderBoard() : v === 'day' ? renderDay() : v === 'week' ? renderWeek() : v === 'month' ? renderMonth() : v === 'projects' ? renderProjects() + '<div style="margin-top:14px">' + renderStats() + '</div>' : v === 'stats' ? renderStats() : v === 'report' ? renderReport() + renderAlarm() : renderRules();
     if (v === 'rules') updateRuleFields();
   }
   function softRender() { var a = document.activeElement; if (a && app.contains(a) && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)) sync.stale = true; else render(); }
@@ -933,6 +972,8 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     else if (act === 'due') { var dk = el.getAttribute('data-k'); DUE = DUE === dk ? '' : dk; render(); }
     else if (act === 'subchk') { var si = +el.getAttribute('data-i'), on = el.checked ? 1 : 0; subEdit(id, function (l) { if (l[si]) l[si].d = on; }); }
     else if (act === 'subdel') { var di = +el.getAttribute('data-i'); subEdit(id, function (l) { l.splice(di, 1); }); }
+    else if (act === 'al-ics') alIcs();
+    else if (act === 'al-g') alGoogle();
     else if (act === 'memo') { MEMO[id] = !MEMO[id]; render(); }
     else if (act === 'del') { t = find(id); if (t) { t.d = 1; t.u = Date.now(); changed(); render(); } }
     else if (act === 'today') { t = find(id); if (t) { t.date = S.cur; t.u = Date.now(); changed(); render(); } }
