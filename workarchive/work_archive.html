@@ -165,6 +165,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#111827; border:1px solid #6366f1; color:#e5e7eb; padding:8px 16px; border-radius:10px; font-size:13px; z-index:999; }
 .panel h4 .nav-btn { margin-left:10px; font-weight:400; }
 .stsel { display:none; }
+textarea[data-note] { resize:vertical; min-height:220px; }
 .wl .wcol.folded { padding:6px 14px; align-items:center; }
 .wl .wcol.folded .wh { flex-direction:row; align-items:baseline; gap:8px; margin:0; font-size:13.5px; }
 .wl .wcol .wh[data-act] { cursor:pointer; }
@@ -968,7 +969,17 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     return h + '<div class="prog-txt" style="margin-top:8px">업무/개인·프로젝트·태그 필터와 상관없이 전체에서 찾습니다. 메모가 없는 미래 반복 항목은 제외합니다.</div></div>';
   }
   function grow(el) { el.style.height = 'auto'; el.style.height = (el.scrollHeight + 2) + 'px'; }
-  function render() { renderView(); app.querySelectorAll('.mbox textarea').forEach(grow); }
+  /* 기록 칸: 직접 늘린 높이는 기기에 기억하고, 내용이 넘치면 자동으로 늘림(줄이지는 않음) */
+  var NHKEY = 'workarchive.noteh';
+  function noteHeights() { try { return JSON.parse(localStorage.getItem(NHKEY) || '{}') || {}; } catch (e) { return {}; } }
+  function noteKind(el) { var k = el.getAttribute('data-note') || ''; return k.charAt(0) === 'W' ? 'w' : k.charAt(0) === 'M' ? 'm' : 'd'; }
+  function fitNote(el) { if (el.scrollHeight > el.clientHeight + 2) el.style.height = (el.scrollHeight + 4) + 'px'; }
+  function setupNote(el) { var h = noteHeights()[noteKind(el)]; if (h) el.style.height = h + 'px'; fitNote(el); }
+  function keepNoteHeight(e) {
+    var el = e.target; if (!el || !el.getAttribute || !el.getAttribute('data-note')) return;
+    var o = noteHeights(); o[noteKind(el)] = el.offsetHeight; try { localStorage.setItem(NHKEY, JSON.stringify(o)); } catch (x) {}
+  }
+  function render() { renderView(); app.querySelectorAll('.mbox textarea').forEach(grow); app.querySelectorAll('textarea[data-note]').forEach(setupNote); }
   function renderView() {
     refreshFilters();
     document.querySelectorAll('#views button').forEach(function (b) { b.className = b.getAttribute('data-v') === S.view ? 'on' : ''; });
@@ -1211,7 +1222,9 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     else if (id && id.indexOf('rc-') === 0) { var c = getRc(); c[id.slice(3)] = e.target.value; setRc(c); S.rpt.title = makeTitle(); var ti = document.getElementById('rp-title'); if (ti) ti.value = S.rpt.title; }
   });
   app.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('ai')) { var b = e.target.parentNode.querySelector('button'); if (b) b.click(); } });
-  app.addEventListener('input', function (e) { var mk = e.target.getAttribute && e.target.getAttribute('data-memo'); if (mk) { grow(e.target); var mt = find(mk); if (mt) { mt.memo = e.target.value; mt.u = Date.now(); changed(); } return; } var k = e.target.getAttribute && e.target.getAttribute('data-note'); if (k) { S.notes[k] = { t: e.target.value, u: Date.now() }; changed(); } });
+  app.addEventListener('mouseup', keepNoteHeight);
+  app.addEventListener('touchend', keepNoteHeight);
+  app.addEventListener('input', function (e) { var mk = e.target.getAttribute && e.target.getAttribute('data-memo'); if (mk) { grow(e.target); var mt = find(mk); if (mt) { mt.memo = e.target.value; mt.u = Date.now(); changed(); } return; } var k = e.target.getAttribute && e.target.getAttribute('data-note'); if (k) fitNote(e.target); if (k) { S.notes[k] = { t: e.target.value, u: Date.now() }; changed(); } });
   app.addEventListener('focusout', function () { if (sync.stale) { sync.stale = false; setTimeout(render, 0); } });
   var dragId = null;
   app.addEventListener('dragstart', function (e) { var c = e.target.closest && e.target.closest('.kc'); if (c) { dragId = c.getAttribute('data-id'); try { e.dataTransfer.setData('text/plain', dragId); } catch (x) {} } });
