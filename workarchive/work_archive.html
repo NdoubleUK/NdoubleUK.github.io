@@ -165,8 +165,13 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#111827; border:1px solid #6366f1; color:#e5e7eb; padding:8px 16px; border-radius:10px; font-size:13px; z-index:999; }
 .panel h4 .nav-btn { margin-left:10px; font-weight:400; }
 .stsel { display:none; }
+.wl .wcol.folded { padding:6px 14px; align-items:center; }
+.wl .wcol.folded .wh { flex-direction:row; align-items:baseline; gap:8px; margin:0; font-size:13.5px; }
+.wl .wcol .wh[data-act] { cursor:pointer; }
+.wsum { cursor:pointer; font-size:12.5px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.wsum b { color:var(--text); font-weight:600; }
+.wl .wcol > .wb { min-width:0; }
 .wkc { font-size:11.5px; border:1px solid #7c3aed; color:#c4b5fd; border-radius:999px; padding:0 8px; }
-.spanp { margin-bottom:12px; border-color:#7c3aed; }
 .mbox textarea { max-height:60vh; }
 .ebtn { opacity:.55; }
 .edm { position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:200; display:flex; align-items:center; justify-content:center; padding:14px; }
@@ -177,6 +182,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .edgrid label { display:flex; flex-direction:column; gap:3px; font-size:12px; color:var(--sub); min-width:0; }
 .edgrid input, .edgrid select { background:#0b1120; color:var(--text); border:1px solid #374151; border-radius:8px; padding:7px 9px; font-family:inherit; font-size:13px; min-width:0; }
 .edgrid input:disabled { opacity:.4; }
+@media (max-width:640px) { .wsum { padding:4px 0; }  }
 @media (max-width:640px) { .edgrid { grid-template-columns:1fr; } }
 .addrow input[type=time] { background:#0b1120; color:var(--text); border:1px solid #374151; border-radius:8px; padding:6px 9px; font-family:inherit; font-size:13px; }
 .stbar { display:grid; grid-template-columns:92px 1fr 92px; gap:8px; align-items:center; padding:4px 0; font-size:13px; }
@@ -369,10 +375,15 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
   function due(t) { return t.end || t.date; }
   function md(d) { return d ? d.slice(5).replace('-', '/') : ''; }
   function inSpan(t, a, b) { return t.end ? t.date <= b && t.end >= a : t.date >= a && t.date <= b; }
-  function spanList(base) { var m = monday(parse(base)), a = ymd(m), b = ymd(addDays(m, 6)); return live().filter(function (t) { return t.end && inSpan(t, a, b) && visible(t); }).sort(function (x, y) { return x.end.localeCompare(y.end) || sortT(x, y); }); }
-  function spanPanel(base) { var l = spanList(base); return l.length ? '<div class="panel spanp"><h4>🗓 이번 주 업무</h4>' + prog(l) + l.map(row).join('') + '</div>' : ''; }
   function sortT(a, b) { if ((a.status === 'done') !== (b.status === 'done')) return a.status === 'done' ? 1 : -1; var po = { H: 0, M: 1, L: 2 }; return po[a.pri] - po[b.pri]; }
   function prog(list) { var n = list.length, d = list.filter(function (t) { return t.status === 'done'; }).length, p = n ? Math.round(d / n * 100) : 0; return '<div class="prog"><i style="width:' + p + '%"></i></div><div class="prog-txt">완료 ' + d + ' / ' + n + ' (' + p + '%)</div>'; }
+  /* 주 보기에서 주간 업무를 둘 요일: 진행 중이면 오늘 줄, 시작 전이면 시작일, 그 외(지난 업무·완료)는 마감일 */
+  function weekDay(t, a, b) {
+    var open = t.status !== 'done' || ymd(new Date(t.u || 0)) === TODAY;
+    if (open && TODAY >= a && TODAY <= b && t.date <= TODAY && t.end >= TODAY) return TODAY;
+    if (t.date > TODAY && t.date >= a && t.date <= b) return t.date;
+    return t.end >= a && t.end <= b ? t.end : '';
+  }
   function chips(t) { var h = ''; if (t.end) h += '<span class="wkc" title="주간 업무">🗓 ' + md(t.date) + ' ~ ' + md(t.end) + '</span>'; if (t.rk) h += '<span class="rp" title="반복 일정">🔁 반복</span>'; if (t.proj) h += '<span class="pj">📁 ' + esc(t.proj) + '</span>'; (t.tags || []).forEach(function (g) { h += '<span class="tg">#' + esc(g) + '</span>'; }); return h ? '<div class="chips">' + h + '</div>' : ''; }
   var MEMO = {};
   function subCount(t) { var l = t.sub || []; return l.length ? l.filter(function (x) { return x.d; }).length + '/' + l.length : ''; }
@@ -403,17 +414,21 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 
   /* ---------- 화면 ---------- */
   function renderDay() {
-    var list = byDate(S.cur), back = live().filter(function (t) { return !t.date && t.status !== 'done' && visible(t); });
-    var h = spanPanel(S.cur) + '<div class="grid2"><div><div class="panel"><h4>✅ 오늘의 할 일 <button class="nav-btn" data-act="rpt-day">📝 일간 보고 초안</button></h4>' + prog(list) + (list.length ? list.map(row).join('') : '<div class="empty">등록된 할 일이 없습니다.</div>') + addRow(S.cur, false) + '</div>';
+    var list = byDate(S.cur).concat(live().filter(function (t) { return t.end && inSpan(t, S.cur, S.cur) && visible(t); })).sort(sortT), back = live().filter(function (t) { return !t.date && t.status !== 'done' && visible(t); });
+    var h = '<div class="grid2"><div><div class="panel"><h4>✅ 오늘의 할 일 <button class="nav-btn" data-act="rpt-day">📝 일간 보고 초안</button></h4>' + prog(list) + (list.length ? list.map(row).join('') : '<div class="empty">등록된 할 일이 없습니다.</div>') + addRow(S.cur, false) + '</div>';
     h += '<div class="panel" style="margin-top:14px"><h4>📥 백로그 (날짜 미정)</h4>' + (back.length ? back.map(function (t) { return '<div class="tk"><span class="tt">' + esc(t.title) + chips(t) + '</span><span class="badge ' + t.cat + '">' + (t.cat === 'work' ? '업무' : '개인') + '</span><button class="backlog-btn" data-act="today" data-id="' + t.id + '">이 날짜로</button></div>'; }).join('') : '<div class="empty">백로그가 비어 있습니다.</div>') + '</div></div>';
     h += '<div class="panel"><h4>📓 하루 기록</h4>' + noteBox(S.cur, '오늘 있었던 일, 메모, 느낀 점을 자유롭게 적어 보세요.') + '</div></div>';
     return h;
   }
+  var WOPEN = {};
   function renderWeek() {
-    var m = monday(parse(S.cur)), h = spanPanel(S.cur) + '<div class="week wl">', all = spanList(S.cur), i;
+    var m = monday(parse(S.cur)), h = '<div class="week wl">', all = [], i;
     for (i = 0; i < 7; i++) {
-      var d = addDays(m, i), k = ymd(d), l = byDate(k); all = all.concat(l);
-      h += '<div class="wcol' + (k === TODAY ? ' today' : '') + (i === 6 ? ' sun' : '') + (i === 5 ? ' sat' : '') + '"><div class="wh">' + DOW[d.getDay()] + '<span>' + (d.getMonth() + 1) + '/' + d.getDate() + '</span></div><div class="wb">' + (l.length ? l.map(wrow).join('') : '<div class="empty">-</div>') + addRow(k, true) + '</div></div>';
+      var d = addDays(m, i), k = ymd(d), l = byDate(k).concat(live().filter(function (t) { return t.end && weekDay(t, ymd(m), ymd(addDays(m, 6))) === k && visible(t); })).sort(sortT); all = all.concat(l);
+      var hasToday = TODAY >= ymd(m) && TODAY <= ymd(addDays(m, 6)), fold = hasToday && k !== TODAY && !WOPEN[k], canFold = hasToday && k !== TODAY;
+      var left = l.filter(function (t) { return t.status !== 'done'; }).length;
+      h += '<div class="wcol' + (k === TODAY ? ' today' : '') + (i === 6 ? ' sun' : '') + (i === 5 ? ' sat' : '') + (fold ? ' folded' : '') + '"><div class="wh"' + (canFold ? ' data-act="wfold" data-k="' + k + '" title="' + (fold ? '펼치기' : '접기') + '"' : '') + '>' + DOW[d.getDay()] + '<span>' + (d.getMonth() + 1) + '/' + d.getDate() + (canFold ? (fold ? ' ▸' : ' ▾') : '') + '</span></div><div class="wb">' +
+        (fold ? '<div class="wsum" data-act="wfold" data-k="' + k + '">' + (l.length ? '<b>' + l.length + '건</b> (남음 ' + left + ') · ' + esc(l.map(function (t) { return t.title; }).join(', ')) : '-') + '</div>' : (l.length ? l.map(wrow).join('') : '<div class="empty">-</div>') + addRow(k, true)) + '</div></div>';
     }
     h += '</div><div class="grid2" style="margin-top:14px"><div class="panel"><h4>📊 주간 진행률 <button class="nav-btn" data-act="rpt-week">📝 주간 보고 초안</button></h4>' + prog(all) + '</div><div class="panel"><h4>📝 주간 회고</h4>' + noteBox('W' + ymd(m), '이번 주 성과, 아쉬운 점, 다음 주 계획') + '</div></div>';
     return h;
@@ -1094,6 +1109,7 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
     else if (act === 'subdel') { var di = +el.getAttribute('data-i'); subEdit(id, function (l) { l.splice(di, 1); }); }
     else if (act === 'edit') editTask(id);
     else if (act === 'redit') editRule(id);
+    else if (act === 'wfold') { var wk2 = el.getAttribute('data-k'); WOPEN[wk2] = !WOPEN[wk2]; render(); }
     else if (act === 'al-ics') alIcs();
     else if (act === 'al-g') alGoogle();
     else if (act === 'memo') { MEMO[id] = !MEMO[id]; render(); }
