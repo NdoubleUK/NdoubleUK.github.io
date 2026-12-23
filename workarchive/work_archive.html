@@ -165,6 +165,12 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#111827; border:1px solid #6366f1; color:#e5e7eb; padding:8px 16px; border-radius:10px; font-size:13px; z-index:999; }
 .panel h4 .nav-btn { margin-left:10px; font-weight:400; }
 .stsel { display:none; }
+.imgs { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
+.thumb { padding:0; border:1px solid #374151; border-radius:8px; background:#fff; cursor:zoom-in; overflow:hidden; width:104px; height:76px; }
+.thumb img { width:100%; height:100%; object-fit:contain; font-size:11px; color:#374151; }
+.imgadd { background:none; border:1px dashed #374151; color:var(--sub); border-radius:8px; padding:6px 10px; font-family:inherit; font-size:12.5px; cursor:pointer; }
+.imgbox { max-width:960px; }
+.imgbox img { display:block; max-width:100%; max-height:74vh; margin:0 auto; background:#fff; border-radius:8px; }
 textarea[data-note] { resize:vertical; min-height:220px; }
 .wl .wcol.folded { padding:6px 14px; align-items:center; }
 .wl .wcol.folded .wh { flex-direction:row; align-items:baseline; gap:8px; margin:0; font-size:13.5px; }
@@ -388,11 +394,129 @@ textarea[data-note] { resize:vertical; min-height:220px; }
   function chips(t) { var h = ''; if (t.end) h += '<span class="wkc" title="주간 업무">🗓 ' + md(t.date) + ' ~ ' + md(t.end) + '</span>'; if (t.rk) h += '<span class="rp" title="반복 일정">🔁 반복</span>'; if (t.proj) h += '<span class="pj">📁 ' + esc(t.proj) + '</span>'; (t.tags || []).forEach(function (g) { h += '<span class="tg">#' + esc(g) + '</span>'; }); return h ? '<div class="chips">' + h + '</div>' : ''; }
   var MEMO = {};
   function subCount(t) { var l = t.sub || []; return l.length ? l.filter(function (x) { return x.d; }).length + '/' + l.length : ''; }
-  function memoBtn(t) { var c = subCount(t), has = t.memo || c; return '<button class="mbtn' + (has ? ' has' : '') + '" data-act="memo" data-id="' + t.id + '" title="메모 · 체크리스트">📝' + (c ? '<small class="subn">' + c + '</small>' : '') + '</button>'; }
+  function memoBtn(t) { var c = subCount(t), has = t.memo || c || imgList('T:' + t.id).length; return '<button class="mbtn' + (has ? ' has' : '') + '" data-act="memo" data-id="' + t.id + '" title="메모 · 체크리스트">📝' + (c ? '<small class="subn">' + c + '</small>' : '') + '</button>'; }
+  /* ---------- 그림: 기기에는 IndexedDB, 원격에는 비공개 저장소 images/ 파일 ---------- */
+  var IMGDB = 'workarchive.img', imgBusy = false, imgCache = {};
+  function idb(mode, fn) {
+    return new Promise(function (ok, no) {
+      if (!window.indexedDB) { no(new Error('no idb')); return; }
+      var q = indexedDB.open(IMGDB, 1);
+      q.onupgradeneeded = function () { q.result.createObjectStore('img', { keyPath: 'id' }); };
+      q.onerror = function () { no(q.error); };
+      q.onsuccess = function () {
+        var db = q.result, tx = db.transaction('img', mode), rq = fn(tx.objectStore('img'));
+        tx.oncomplete = function () { db.close(); ok(rq && rq.result); };
+        tx.onerror = tx.onabort = function () { db.close(); no(tx.error); };
+      };
+    });
+  }
+  function imgList(own) { var n = S.notes['IMG:' + own]; if (!n) return []; try { return JSON.parse(n.t) || []; } catch (e) { return []; } }
+  function setImgList(own, l) { S.notes['IMG:' + own] = { t: JSON.stringify(l), u: Date.now() }; changed(); }
+  function imgStrip(own) {
+    return '<div class="imgs">' + imgList(own).map(function (f) { return '<button class="thumb" data-act="imgview" data-own="' + esc(own) + '" data-img="' + esc(f) + '"><img data-src="' + esc(f) + '" alt="그림"></button>'; }).join('') +
+      '<button class="imgadd" data-act="imgadd" data-own="' + esc(own) + '" title="캡처한 그림은 글 칸에서 Ctrl+V">🖼 그림 추가</button></div>';
+  }
+  function imgUrl(c, f) { return apiUrl({ owner: c.owner, repo: c.repo, path: 'images/' + f }); }
+  function useRemote() { var c = getCfg(); return connected() && c.owner !== 'demo'; }
+  function getImg(f) {
+    if (imgCache[f]) return Promise.resolve(imgCache[f]);
+    return idb('readonly', function (st) { return st.get(f); }).then(function (rec) {
+      if (rec) return (imgCache[f] = rec.data);
+      if (!useRemote()) return '';
+      var c = getCfg(), h = hdr(); h.Accept = 'application/vnd.github.raw+json';
+      return fetch(imgUrl(c, f) + '?ref=' + encodeURIComponent(c.branch), { headers: h }).then(function (r) { if (!r.ok) throw { status: r.status }; return r.blob(); }).then(function (b) {
+        return new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result).replace(/^data:[^;,]*/, 'data:' + (/\.png$/.test(f) ? 'image/png' : 'image/jpeg'))); }; fr.readAsDataURL(b); });
+      }).then(function (data) { imgCache[f] = data; return idb('readwrite', function (st) { return st.put({ id: f, data: data, up: 1 }); }).then(function () { return data; }); });
+    });
+  }
+  function hydrateImgs() {
+    app.querySelectorAll('img[data-src]').forEach(function (el) {
+      var f = el.getAttribute('data-src');
+      getImg(f).then(function (d) { if (d) el.src = d; else el.alt = '원본이 있는 기기에서 업로드 대기'; }).catch(function () { el.alt = '불러오기 실패'; });
+    });
+  }
+  function uploadImgs() {
+    if (imgBusy || !useRemote()) return;
+    imgBusy = true;
+    idb('readonly', function (st) { return st.getAll(); }).then(function (all) {
+      return (all || []).filter(function (x) { return !x.up; }).reduce(function (chain, rec) {
+        return chain.then(function () {
+          var c = getCfg(), h = hdr(); h['Content-Type'] = 'application/json';
+          return fetch(imgUrl(c, rec.id), { method: 'PUT', headers: h, body: JSON.stringify({ message: 'image ' + rec.id, content: rec.data.split(',')[1], branch: c.branch }) }).then(function (r) {
+            if (!r.ok && r.status !== 422) throw { status: r.status };
+            rec.up = 1; return idb('readwrite', function (st) { return st.put(rec); });
+          });
+        });
+      }, Promise.resolve());
+    }).then(function () { imgBusy = false; }).catch(function (e) { imgBusy = false; toast('그림 업로드 실패' + (e && e.status ? ' (' + e.status + ')' : '') + ' · 나중에 다시 시도합니다'); });
+  }
+  function shrink(file) {
+    return new Promise(function (ok, no) {
+      var u = URL.createObjectURL(file), im = new Image();
+      im.onerror = function () { URL.revokeObjectURL(u); no(new Error('bad image')); };
+      im.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(u);
+        var d = c.toDataURL('image/png'); if (d.length > 950000) d = c.toDataURL('image/jpeg', 0.85);
+        ok(d);
+      };
+      im.src = u;
+    });
+  }
+  function addImages(own, files) {
+    files.filter(function (f) { return f && /^image\//.test(f.type); }).reduce(function (chain, file) {
+      return chain.then(function () { return shrink(file); }).then(function (d) {
+        var f = uid() + (d.indexOf('data:image/png') === 0 ? '.png' : '.jpg');
+        return idb('readwrite', function (st) { return st.put({ id: f, data: d, up: 0 }); }).then(function () {
+          imgCache[f] = d; setImgList(own, imgList(own).concat(f)); render(); uploadImgs();
+        });
+      });
+    }, Promise.resolve()).catch(function () { alert('그림을 저장하지 못했습니다.'); });
+  }
+  function pickImages(own) {
+    var i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.multiple = true;
+    i.onchange = function () { addImages(own, Array.prototype.slice.call(i.files)); };
+    i.click();
+  }
+  function viewImg(own, f) {
+    getImg(f).then(function (d) {
+      if (!d) { toast('아직 이 기기에서 볼 수 없는 그림입니다'); return; }
+      closeEd();
+      var m = document.createElement('div'); m.id = 'edm'; m.className = 'edm';
+      m.innerHTML = '<div class="edbox imgbox"><img alt="그림"><div class="addrow" style="justify-content:flex-end"><button id="i-copy">그림 복사</button><button id="i-del" style="background:#7f1d1d">삭제</button><button id="i-close" style="background:#374151">닫기</button></div></div>';
+      document.body.appendChild(m);
+      var im = m.querySelector('img'); im.src = d;
+      m.onclick = function (e) { if (e.target === m) closeEd(); };
+      m.querySelector('#i-close').onclick = closeEd;
+      m.querySelector('#i-del').onclick = function () { if (!confirm('이 그림을 삭제할까요?')) return; setImgList(own, imgList(own).filter(function (x) { return x !== f; })); closeEd(); render(); };
+      m.querySelector('#i-copy').onclick = function () {
+        var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
+        c.toBlob(function (b) {
+          if (!window.ClipboardItem || !navigator.clipboard) { alert('이 브라우저에서는 복사할 수 없습니다.'); return; }
+          navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]).then(function () { toast('그림을 복사했습니다'); }).catch(function () { alert('복사에 실패했습니다.'); });
+        }, 'image/png');
+      };
+    });
+  }
+  function onPaste(e) {
+    var t = e.target, cd = e.clipboardData; if (!cd) return;
+    var own = t && t.getAttribute ? (t.getAttribute('data-note') || (t.getAttribute('data-memo') ? 'T:' + t.getAttribute('data-memo') : '')) : '';
+    /* 일 보기에서는 글 칸 밖에서 붙여넣어도 하루 기록에 넣음 */
+    if (!own && S.view === 'day' && !Q && !document.getElementById('edm') && !/^(INPUT|TEXTAREA|SELECT)$/.test((t && t.tagName) || '')) own = S.cur;
+    if (!own) return;
+    var fs = Array.prototype.slice.call(cd.items || []).filter(function (x) { return x.kind === 'file' && /^image\//.test(x.type); }).map(function (x) { return x.getAsFile(); });
+    if (!fs.length && cd.files) fs = Array.prototype.slice.call(cd.files).filter(function (f) { return /^image\//.test(f.type); });
+    var text = cd.getData('text/plain');
+    if (text) return;
+    if (!fs.length) { toast('클립보드에서 그림을 찾지 못했습니다'); return; }
+    e.preventDefault(); toast('그림을 넣는 중입니다'); addImages(own, fs);
+  }
   function memoBox(t) {
     if (!MEMO[t.id]) return '';
     var items = (t.sub || []).map(function (x, i) { return '<div class="subrow' + (x.d ? ' done' : '') + '"><input type="checkbox" data-act="subchk" data-id="' + t.id + '" data-i="' + i + '"' + (x.d ? ' checked' : '') + '><input type="text" class="subtx" data-subedit="' + t.id + '" data-i="' + i + '" value="' + esc(x.t) + '" title="눌러서 수정"><button class="x" data-act="subdel" data-id="' + t.id + '" data-i="' + i + '" title="항목 삭제">✕</button></div>'; }).join('');
-    return '<div class="mbox"><textarea data-memo="' + t.id + '" placeholder="진행 내용, 결과, 이슈 등을 적어 두세요.">' + esc(t.memo || '') + '</textarea>' + items + '<input type="text" class="subin" data-sub="' + t.id + '" placeholder="☑ 체크 항목 입력 후 Enter"></div>';
+    return '<div class="mbox"><textarea data-memo="' + t.id + '" placeholder="진행 내용, 결과, 이슈 등을 적어 두세요.">' + esc(t.memo || '') + '</textarea>' + imgStrip('T:' + t.id) + items + '<input type="text" class="subin" data-sub="' + t.id + '" placeholder="☑ 체크 항목 입력 후 Enter"></div>';
   }
   function subEdit(id, fn) {
     var t = find(id); if (!t) return;
@@ -403,7 +527,7 @@ textarea[data-note] { resize:vertical; min-height:220px; }
   function projSelect(attr) { return '<select ' + attr + '><option value="">프로젝트 없음</option>' + projects().map(function (p) { return '<option value="' + esc(p) + '"' + (p === S.fproj ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('') + '</select>'; }
   function addRow(date, small) { return '<div class="addrow"><input type="text" class="ai" placeholder="' + (small ? '할 일 (#태그 @프로젝트)' : '할 일 추가 후 Enter  예) 보고서 작성 #보고 @프로젝트A') + '">' + (small ? '' : '<select class="ac"><option value="work">업무</option><option value="personal">개인</option></select>' + projSelect('class="ap"')) + '<button data-act="add" data-date="' + date + '">+</button></div>'; }
   function noteText(k) { return S.notes[k] ? S.notes[k].t : ''; }
-  function noteBox(key, ph) { return '<textarea data-note="' + key + '" placeholder="' + ph + '">' + esc(noteText(key)) + '</textarea>'; }
+  function noteBox(key, ph) { return '<textarea data-note="' + key + '" placeholder="' + ph + '">' + esc(noteText(key)) + '</textarea>' + imgStrip(key); }
 
   function label() {
     var d = parse(S.cur);
@@ -979,7 +1103,7 @@ textarea[data-note] { resize:vertical; min-height:220px; }
     var el = e.target; if (!el || !el.getAttribute || !el.getAttribute('data-note')) return;
     var o = noteHeights(); o[noteKind(el)] = el.offsetHeight; try { localStorage.setItem(NHKEY, JSON.stringify(o)); } catch (x) {}
   }
-  function render() { renderView(); app.querySelectorAll('.mbox textarea').forEach(grow); app.querySelectorAll('textarea[data-note]').forEach(setupNote); }
+  function render() { renderView(); app.querySelectorAll('.mbox textarea').forEach(grow); app.querySelectorAll('textarea[data-note]').forEach(setupNote); hydrateImgs(); }
   function renderView() {
     refreshFilters();
     document.querySelectorAll('#views button').forEach(function (b) { b.className = b.getAttribute('data-v') === S.view ? 'on' : ''; });
@@ -1089,7 +1213,7 @@ textarea[data-note] { resize:vertical; min-height:220px; }
     if (!connected()) { setStatus('', '로컬 모드'); return Promise.resolve(); }
     if (sync.busy) { sync.again = true; return Promise.resolve(); }
     sync.busy = true; setStatus('busy', '동기화 중…');
-    return attempt(0).then(function () { sync.busy = false; setStatus('ok', '동기화됨 ' + hhmm() + (isDemo() ? ' (체험)' : '')); if (sync.again) { sync.again = false; schedule(); } })
+    return attempt(0).then(function () { sync.busy = false; uploadImgs(); setStatus('ok', '동기화됨 ' + hhmm() + (isDemo() ? ' (체험)' : '')); if (sync.again) { sync.again = false; schedule(); } })
       .catch(function (e) { sync.busy = false; setStatus('err', errMsg(e)); });
   }
   function banner() {
@@ -1121,6 +1245,8 @@ textarea[data-note] { resize:vertical; min-height:220px; }
     else if (act === 'edit') editTask(id);
     else if (act === 'redit') editRule(id);
     else if (act === 'wfold') { var wk2 = el.getAttribute('data-k'); WOPEN[wk2] = !WOPEN[wk2]; render(); }
+    else if (act === 'imgadd') pickImages(el.getAttribute('data-own'));
+    else if (act === 'imgview') viewImg(el.getAttribute('data-own'), el.getAttribute('data-img'));
     else if (act === 'al-ics') alIcs();
     else if (act === 'al-g') alGoogle();
     else if (act === 'memo') { MEMO[id] = !MEMO[id]; render(); }
@@ -1222,6 +1348,7 @@ textarea[data-note] { resize:vertical; min-height:220px; }
     else if (id && id.indexOf('rc-') === 0) { var c = getRc(); c[id.slice(3)] = e.target.value; setRc(c); S.rpt.title = makeTitle(); var ti = document.getElementById('rp-title'); if (ti) ti.value = S.rpt.title; }
   });
   app.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('ai')) { var b = e.target.parentNode.querySelector('button'); if (b) b.click(); } });
+  document.addEventListener('paste', onPaste);
   app.addEventListener('mouseup', keepNoteHeight);
   app.addEventListener('touchend', keepNoteHeight);
   app.addEventListener('input', function (e) { var mk = e.target.getAttribute && e.target.getAttribute('data-memo'); if (mk) { grow(e.target); var mt = find(mk); if (mt) { mt.memo = e.target.value; mt.u = Date.now(); changed(); } return; } var k = e.target.getAttribute && e.target.getAttribute('data-note'); if (k) fitNote(e.target); if (k) { S.notes[k] = { t: e.target.value, u: Date.now() }; changed(); } });
@@ -1247,7 +1374,8 @@ textarea[data-note] { resize:vertical; min-height:220px; }
     var wipe = confirm('이 기기에 저장된 할 일·메모·반복 규칙도 삭제할까요?\n\n[확인] 함께 삭제 (대여·공용 PC 반납 시)\n[취소] 토큰만 삭제하고 데이터는 남김' + (synced ? '' : '\n\n주의: 지금 동기화 완료 상태가 아닙니다. 삭제하면 올라가지 않은 변경은 복구할 수 없습니다.'));
     if (wipe) {
       try { localStorage.removeItem(TOKKEY); localStorage.removeItem(CFGKEY); localStorage.removeItem(MOCKKEY); localStorage.setItem(KEY, JSON.stringify({ tasks: [], notes: {}, rules: [] })); } catch (e) { alert('삭제에 실패했습니다. 브라우저의 사이트 데이터를 직접 삭제해 주세요.'); return; }
-      location.reload(); return;
+      try { var dq = indexedDB.deleteDatabase(IMGDB); dq.onsuccess = dq.onerror = dq.onblocked = function () { location.reload(); }; } catch (e) { location.reload(); }
+      return;
     }
     try { localStorage.removeItem(TOKKEY); localStorage.removeItem(CFGKEY); } catch (e) {} setStatus('', '로컬 모드'); banner(); fillSettings(); });
   document.getElementById('s-sim').addEventListener('click', function () {
