@@ -165,6 +165,8 @@ textarea { width:100%; min-height:150px; background:#0b1120; color:var(--text); 
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); background:#111827; border:1px solid #6366f1; color:#e5e7eb; padding:8px 16px; border-radius:10px; font-size:13px; z-index:999; }
 .panel h4 .nav-btn { margin-left:10px; font-weight:400; }
 .stsel { display:none; }
+.mhead { font-size:12px; color:#a5b4fc; margin:8px 0 4px; }
+.mshared { border-left:3px solid #6366f1; padding-left:8px; }
 .imgs { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
 .thumb { padding:0; border:1px solid #374151; border-radius:8px; background:#fff; cursor:zoom-in; overflow:hidden; width:104px; height:76px; }
 .thumb img { width:100%; height:100%; object-fit:contain; font-size:11px; color:#374151; }
@@ -395,7 +397,11 @@ textarea[data-note] { resize:vertical; min-height:220px; }
   function chips(t) { var h = ''; if (t.end) h += '<span class="wkc" title="주간 업무">🗓 ' + md(t.date) + ' ~ ' + md(t.end) + '</span>'; if (t.rk) h += '<span class="rp" title="반복 일정">🔁 반복</span>'; if (t.proj) h += '<span class="pj">📁 ' + esc(t.proj) + '</span>'; (t.tags || []).forEach(function (g) { h += '<span class="tg">#' + esc(g) + '</span>'; }); return h ? '<div class="chips">' + h + '</div>' : ''; }
   var MEMO = {};
   function subCount(t) { var l = t.sub || []; return l.length ? l.filter(function (x) { return x.d; }).length + '/' + l.length : ''; }
-  function memoBtn(t) { var c = subCount(t), has = t.memo || c || imgList('T:' + t.id).length; return '<button class="mbtn' + (has ? ' has' : '') + '" data-act="memo" data-id="' + t.id + '" title="메모 · 체크리스트">📝' + (c ? '<small class="subn">' + c + '</small>' : '') + '</button>'; }
+  /* 'R:규칙id' 는 반복 업무의 공통 설명·체크리스트, 그 외는 할 일 id */
+  function ownerOf(id) { return String(id).indexOf('R:') === 0 ? findRule(String(id).slice(2)) : find(id); }
+  function imgKey(id) { return String(id).indexOf('R:') === 0 ? String(id) : 'T:' + id; }
+  function hasContent(o, key) { return !!(o && (o.memo || (o.sub || []).length || imgList(key).length)); }
+  function memoBtn(t) { var r = t.rk ? findRule(t.rk) : null, c = [r ? subCount(r) : '', subCount(t)].filter(Boolean).join(' · '), has = hasContent(t, 'T:' + t.id) || (r && hasContent(r, 'R:' + r.id)); return '<button class="mbtn' + (has ? ' has' : '') + '" data-act="memo" data-id="' + t.id + '" title="메모 · 체크리스트">📝' + (c ? '<small class="subn">' + c + '</small>' : '') + '</button>'; }
   /* ---------- 그림: 기기에는 IndexedDB, 원격에는 비공개 저장소 images/ 파일 ---------- */
   var IMGDB = 'workarchive.img', imgBusy = false, imgCache = {};
   function idb(mode, fn) {
@@ -530,7 +536,7 @@ textarea[data-note] { resize:vertical; min-height:220px; }
   }
   function onPaste(e) {
     var t = e.target, cd = e.clipboardData; if (!cd) return;
-    var own = t && t.getAttribute ? (t.getAttribute('data-note') || (t.getAttribute('data-memo') ? 'T:' + t.getAttribute('data-memo') : '')) : '';
+    var own = t && t.getAttribute ? (t.getAttribute('data-note') || (t.getAttribute('data-memo') ? imgKey(t.getAttribute('data-memo')) : '')) : '';
     /* 일 보기에서는 글 칸 밖에서 붙여넣어도 하루 기록에 넣음 */
     if (!own && S.view === 'day' && !Q && !document.getElementById('edm') && !/^(INPUT|TEXTAREA|SELECT)$/.test((t && t.tagName) || '')) own = S.cur;
     if (!own) return;
@@ -541,13 +547,34 @@ textarea[data-note] { resize:vertical; min-height:220px; }
     if (!fs.length) { toast('클립보드에서 그림을 찾지 못했습니다'); return; }
     e.preventDefault(); toast('그림을 넣는 중입니다'); addImages(own, fs);
   }
+  function memoPart(id, o, ph) {
+    var items = (o.sub || []).map(function (x, i) { return '<div class="subrow' + (x.d ? ' done' : '') + '"><input type="checkbox" data-act="subchk" data-id="' + id + '" data-i="' + i + '"' + (x.d ? ' checked' : '') + '><input type="text" class="subtx" data-subedit="' + id + '" data-i="' + i + '" value="' + esc(x.t) + '" title="눌러서 수정"><button class="x" data-act="subdel" data-id="' + id + '" data-i="' + i + '" title="항목 삭제">✕</button></div>'; }).join('');
+    return '<textarea data-memo="' + id + '" placeholder="' + ph + '">' + esc(o.memo || '') + '</textarea>' + imgStrip(imgKey(id)) + items + '<input type="text" class="subin" data-sub="' + id + '" placeholder="☑ 체크 항목 입력 후 Enter">';
+  }
   function memoBox(t) {
     if (!MEMO[t.id]) return '';
-    var items = (t.sub || []).map(function (x, i) { return '<div class="subrow' + (x.d ? ' done' : '') + '"><input type="checkbox" data-act="subchk" data-id="' + t.id + '" data-i="' + i + '"' + (x.d ? ' checked' : '') + '><input type="text" class="subtx" data-subedit="' + t.id + '" data-i="' + i + '" value="' + esc(x.t) + '" title="눌러서 수정"><button class="x" data-act="subdel" data-id="' + t.id + '" data-i="' + i + '" title="항목 삭제">✕</button></div>'; }).join('');
-    return '<div class="mbox"><textarea data-memo="' + t.id + '" placeholder="진행 내용, 결과, 이슈 등을 적어 두세요.">' + esc(t.memo || '') + '</textarea>' + imgStrip('T:' + t.id) + items + '<input type="text" class="subin" data-sub="' + t.id + '" placeholder="☑ 체크 항목 입력 후 Enter"></div>';
+    var r = t.rk ? findRule(t.rk) : null;
+    if (!r) return '<div class="mbox">' + memoPart(t.id, t, '진행 내용, 결과, 이슈 등을 적어 두세요.') + '</div>';
+    return '<div class="mbox"><div class="mhead">📌 공통 (이 반복 업무의 모든 날짜)</div><div class="mshared">' + memoPart('R:' + r.id, r, '배경, 범위, 전체 할 일 등 계속 따라다닐 내용') + '</div>' +
+      '<div class="mhead">🗓 ' + md(t.date) + ' 하루 메모' + (t.memo || (t.sub || []).length ? ' <button class="chip" data-act="toshared" data-id="' + t.id + '">↑ 공통으로 옮기기</button>' : '') + '</div>' + memoPart(t.id, t, '이 날 진행한 내용') + '</div>';
+  }
+  /* 날짜별 메모·체크를 공통 칸으로 옮김. 같은 내용이 복사돼 있는 다른 날짜의 메모도 함께 비움 */
+  function toShared(id) {
+    var t = find(id); if (!t || !t.rk) return;
+    var r = findRule(t.rk); if (!r) return;
+    var memo = t.memo || '';
+    if (memo && r.memo !== memo) r.memo = r.memo ? r.memo + '\n' + memo : memo;
+    if ((t.sub || []).length) r.sub = (r.sub || []).concat(t.sub);
+    r.u = Date.now();
+    live().forEach(function (x) { if (x.rk === t.rk && x.id !== t.id && memo && x.memo === memo) { x.memo = ''; x.u = Date.now(); } });
+    /* 그림은 이 반복 업무의 어느 날짜에 붙였든 모두 공통으로 옮김 */
+    var all = imgList('R:' + r.id);
+    live().forEach(function (x) { if (x.rk !== t.rk) return; var l = imgList('T:' + x.id); if (l.length) { all = all.concat(l); setImgList('T:' + x.id, []); } });
+    if (all.length) setImgList('R:' + r.id, uniq(all));
+    t.memo = ''; t.sub = []; t.u = Date.now(); changed(); render();
   }
   function subEdit(id, fn) {
-    var t = find(id); if (!t) return;
+    var t = ownerOf(id); if (!t) return;
     t.sub = (t.sub || []).map(function (x) { return { t: x.t, d: x.d }; }); fn(t.sub); t.u = Date.now(); changed(); render();
   }
   function row(t) { var dn = t.status === 'done'; return '<div class="tk' + (dn ? ' done' : '') + '"><input type="checkbox" data-act="chk" data-id="' + t.id + '"' + (dn ? ' checked' : '') + '><span class="tt">' + esc(t.title) + chips(t) + '</span><span class="badge ' + t.cat + '">' + (t.cat === 'work' ? '업무' : '개인') + '</span><span class="pri ' + t.pri + '"></span>' + edBtn(t) + memoBtn(t) + '<button class="x" data-act="del" data-id="' + t.id + '">✕</button>' + memoBox(t) + '</div>'; }
@@ -1113,7 +1140,7 @@ textarea[data-note] { resize:vertical; min-height:220px; }
     var words = Q.toLowerCase().split(/\s+/).filter(Boolean);
     var l = live().filter(function (t) {
       if (t.rk && t.date > TODAY && !t.memo && !(t.sub || []).length) return false;
-      var hay = [t.title, t.memo || '', t.proj || ''].concat((t.sub || []).map(function (x) { return x.t; })).concat((t.tags || []).map(function (g) { return '#' + g; })).join(' ').toLowerCase();
+      var rr = t.rk ? findRule(t.rk) : null, hay = [t.title, t.memo || '', t.proj || '', rr ? rr.memo || '' : ''].concat(rr ? (rr.sub || []).map(function (x) { return x.t; }) : []).concat((t.sub || []).map(function (x) { return x.t; })).concat((t.tags || []).map(function (g) { return '#' + g; })).join(' ').toLowerCase();
       return words.every(function (w) { return hay.indexOf(w) >= 0; });
     }).sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
     var h = '<div class="panel"><h4>🔍 검색 결과 ' + l.length + '건' + (l.length > 100 ? ' (최근 100건 표시)' : '') + '</h4>';
@@ -1273,6 +1300,7 @@ textarea[data-note] { resize:vertical; min-height:220px; }
     else if (act === 'edit') editTask(id);
     else if (act === 'redit') editRule(id);
     else if (act === 'wfold') { var wk2 = el.getAttribute('data-k'); WOPEN[wk2] = !WOPEN[wk2]; render(); }
+    else if (act === 'toshared') toShared(id);
     else if (act === 'imgadd') pickImages(el.getAttribute('data-own'));
     else if (act === 'imgview') viewImg(el.getAttribute('data-own'), el.getAttribute('data-img'));
     else if (act === 'al-ics') alIcs();
@@ -1312,7 +1340,7 @@ textarea[data-note] { resize:vertical; min-height:220px; }
     var id = e.target.id, stId = e.target.getAttribute && e.target.getAttribute('data-st');
     var seId = e.target.getAttribute && e.target.getAttribute('data-subedit');
     if (seId) {
-      var se = find(seId), si2 = +e.target.getAttribute('data-i'), nv = e.target.value.trim();
+      var se = ownerOf(seId), si2 = +e.target.getAttribute('data-i'), nv = e.target.value.trim();
       if (se && se.sub && se.sub[si2]) {
         if (!nv) { e.target.value = se.sub[si2].t; return; }
         se.sub = se.sub.map(function (x, j) { return { t: j === si2 ? nv : x.t, d: x.d }; }); se.u = Date.now(); changed();
@@ -1379,7 +1407,7 @@ textarea[data-note] { resize:vertical; min-height:220px; }
   document.addEventListener('paste', onPaste);
   app.addEventListener('mouseup', keepNoteHeight);
   app.addEventListener('touchend', keepNoteHeight);
-  app.addEventListener('input', function (e) { var mk = e.target.getAttribute && e.target.getAttribute('data-memo'); if (mk) { grow(e.target); var mt = find(mk); if (mt) { mt.memo = e.target.value; mt.u = Date.now(); changed(); } return; } var k = e.target.getAttribute && e.target.getAttribute('data-note'); if (k) fitNote(e.target); if (k) { S.notes[k] = { t: e.target.value, u: Date.now() }; changed(); } });
+  app.addEventListener('input', function (e) { var mk = e.target.getAttribute && e.target.getAttribute('data-memo'); if (mk) { grow(e.target); var mt = ownerOf(mk); if (mt) { app.querySelectorAll('textarea[data-memo="' + mk + '"]').forEach(function (o) { if (o !== e.target) o.value = e.target.value; }); mt.memo = e.target.value; mt.u = Date.now(); changed(); } return; } var k = e.target.getAttribute && e.target.getAttribute('data-note'); if (k) fitNote(e.target); if (k) { S.notes[k] = { t: e.target.value, u: Date.now() }; changed(); } });
   app.addEventListener('focusout', function () { if (sync.stale) { sync.stale = false; setTimeout(render, 0); } });
   var dragId = null;
   app.addEventListener('dragstart', function (e) { var c = e.target.closest && e.target.closest('.kc'); if (c) { dragId = c.getAttribute('data-id'); try { e.dataTransfer.setData('text/plain', dragId); } catch (x) {} } });
