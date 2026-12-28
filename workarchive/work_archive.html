@@ -1099,10 +1099,17 @@ textarea[data-note] { resize:vertical; min-height:220px; }
     var body = baseFields(t) + (r ? '' : '<label>기간<select id="e-span">' + opt('day', '하루', t.end ? 'week' : 'day') + opt('week', '주간', t.end ? 'week' : 'day') + '</select></label>') + '<label>날짜 (비우면 미정)<input type="date" id="e-date" value="' + esc(t.date || '') + '"></label>' +
       (r ? '' : '<label id="e-endl">마감일 (기본: 그 주 금요일)<input type="date" id="e-end" value="' + esc(t.end || '') + '"></label>') +
       (r ? '<label>적용 범위<select id="e-scope">' + opt('one', '이 항목만', 'one') + opt('all', '이후 반복 전체', 'one') + '</select></label><div class="full prog-txt">이후 반복 전체: 규칙과 오늘 이후 미완료 항목이 함께 바뀌고, 날짜는 바꾸지 않습니다. 요일·기간은 반복 탭에서 고칩니다.</div>' : '');
+    if (!r) body += '<label>반복<select id="e-rep">' + opt('', '없음', '') + opt('trip', '평일 매일', '') + opt('weekly', '매주', '') + opt('monthly', '매월', '') + '</select></label>' +
+      '<label data-rep="weekly">요일<select id="e-rdow">' + [1, 2, 3, 4, 5, 6, 0].map(function (n) { return opt(n, DOW[n], parse(t.date || TODAY).getDay()); }).join('') + '</select></label>' +
+      '<label data-rep="monthly">일자 (0 = 말일)<input type="number" id="e-rdom" min="0" max="31" value="' + parse(t.date || TODAY).getDate() + '"></label>' +
+      '<label data-rep="trip weekly monthly">반복 종료일 (평일 매일은 필수)<input type="date" id="e-until" value="' + esc(t.end || '') + '"></label>' +
+      '<div class="full prog-txt" data-rep="trip weekly monthly">지금의 메모·체크리스트·그림은 📌 공통 칸으로 옮깁니다. 완료 전인 항목은 오늘 이후 날짜부터 시작합니다.</div>';
     openModal('할 일 수정', body, function () {
       var b = readBase(); if (!b) return;
       var cur = find(id), sc = document.getElementById('e-scope'), dt = document.getElementById('e-date').value;
       if (!cur) { closeEd(); return; }
+      var rp = document.getElementById('e-rep');
+      if (rp && rp.value) { if (toRepeat(cur, b, rp.value, dt)) { closeEd(); changed(); render(); } return; }
       if (sc && sc.value === 'all') {
         var rr = findRule(cur.rk); if (rr) copyBase(rr, b);
         live().forEach(function (x) { if (x.rk === cur.rk && (x.id === id || (x.date >= TODAY && x.status !== 'done'))) copyBase(x, b); });
@@ -1127,8 +1134,35 @@ textarea[data-note] { resize:vertical; min-height:220px; }
       di.onchange = function () { auto = true; sync2(); };
       sync2();
     }
+    var rsel = document.getElementById('e-rep');
+    if (rsel) {
+      var show = function () {
+        document.querySelectorAll('#edm [data-rep]').forEach(function (l) { l.style.display = l.getAttribute('data-rep').split(' ').indexOf(rsel.value) >= 0 ? '' : 'none'; });
+        if (spn) { var sl = spn.parentNode, el2 = document.getElementById('e-endl'); sl.style.display = rsel.value ? 'none' : ''; el2.style.display = !rsel.value && spn.value === 'week' ? '' : 'none'; }
+      };
+      rsel.onchange = show; if (spn) spn.addEventListener('change', show); show();
+    }
     var sel = document.getElementById('e-scope');
     if (sel) sel.onchange = function () { document.getElementById('e-date').disabled = sel.value === 'all'; };
+  }
+  /* 일반 할 일을 반복 업무로 전환. 내용은 공통 칸으로, 현재 항목은 첫 반복 항목이 됨 */
+  function toRepeat(cur, b, type, dt) {
+    var base = dt || TODAY, until = document.getElementById('e-until').value, done = cur.status === 'done';
+    var start = base > TODAY ? base : TODAY;
+    if (type === 'trip' && !until) { alert('평일 매일은 반복 종료일을 입력해 주세요.'); return false; }
+    if (until && until < start) { alert('반복 종료일은 ' + start + ' 이후여야 합니다.'); return false; }
+    var rid = uid(), rule = { id: rid, title: b.title, cat: b.cat, pri: b.pri, proj: b.proj, tags: b.tags.slice(), type: type, dow: +document.getElementById('e-rdow').value, dom: +document.getElementById('e-rdom').value || 0, adj: true, from: start, to: until, c: TODAY, memo: cur.memo || '', sub: cur.sub || [], u: Date.now() };
+    var first = done ? base : '';
+    for (var d = parse(start), i = 0; !first && i < 400; i++, d = addDays(d, 1)) { if (until && ymd(d) > until) break; if (ruleHit(rule, d)) first = ymd(d); }
+    if (!first) { alert('기간 안에 해당하는 날짜가 없습니다.'); return false; }
+    S.rules.push(rule);
+    S.tasks.push({ id: 'r_' + rid + '_' + first, title: b.title, date: first, cat: b.cat, pri: b.pri, status: cur.status, proj: b.proj, tags: b.tags.slice(), rk: rid, u: Date.now() });
+    var imgs = imgList('T:' + cur.id);
+    if (imgs.length) { setImgList('R:' + rid, imgs); setImgList('T:' + cur.id, []); }
+    cur.d = 1; cur.re = 1; cur.memo = ''; cur.sub = []; cur.u = Date.now();
+    generate();
+    toast('반복 업무로 등록했습니다 (첫 날짜 ' + md(first) + ')');
+    return true;
   }
   function applyRule(r) {
     S.tasks.forEach(function (x) {
